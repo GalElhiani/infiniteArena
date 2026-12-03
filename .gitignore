@@ -1,0 +1,35 @@
+# Sifu's own (copyrighted) game files and anything built from them
+work/extracted/
+work/json/
+work/stage/
+work/out/
+work/verify/
+work/survey/
+work/survey_json/
+work/Sifu.usmap
+pak_list.txt
+releases/
+*.pak
+*.sig
+*.uasset
+*.uexp
+*.umap
+
+# Third-party programs (linked in the README instead)
+downloads/
+tools/fmodel/
+tools/repak/
+tools/uassetgui/
+
+# Backups and crash copies
+*.bak
+*.bak*
+*.crashed_diag
+
+# Files the mod writes at runtime
+mod/InfiniteArena/customlevel.lua
+mod/InfiniteArena/customlevel_status.txt
+mod/InfiniteArena/status.txt
+mod/InfiniteArena/originals.lua
+mod/InfiniteArena/actors_dump.txt
+mod/InfiniteArena/keepbodies_trace.txt
