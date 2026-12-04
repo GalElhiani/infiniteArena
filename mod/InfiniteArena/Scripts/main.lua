@@ -1163,8 +1163,11 @@ end)
 local function clOpenWindow(why)
     log("Opening the Custom Level settings window (" .. why .. ")")
     -- 'start' returns at once; the window itself makes sure only one copy runs
+    -- -ModDir tells the window where this mod lives (Epic, Steam or any install folder; 2026-12-04)
+    local win = CL_WINDOW:gsub("/", "\\")
+    local dir = modDir:gsub("/", "\\")
     local ok, err = pcall(os.execute, 'start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'
-        .. CL_WINDOW:gsub("/", "\\") .. '"')
+        .. win .. '" -ModDir "' .. dir .. '"')
     if not ok then log("Could not open the window: " .. tostring(err)) end
 end
 

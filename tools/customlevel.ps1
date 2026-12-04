@@ -1,6 +1,9 @@
 # Sifu Custom Level - settings window (v1.1).
 # Apply writes ...\Mods\InfiniteArena\customlevel.lua; the mod applies it within 2 s (used at the next run start / restart).
 # Shows the mod's answer from customlevel_status.txt (APPLIED / WAITING / ERROR).
+# -ModDir: the mod's folder. The mod passes it when it opens the window (F6), so Epic, Steam and any install folder work.
+# Started by hand (customlevel.bat) without it, the Epic default below is used.
+param([string]$ModDir = "C:\Program Files\Epic Games\Sifu\Sifu\Binaries\Win64\ue4ss\Mods\InfiniteArena")
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -10,7 +13,7 @@ $created = $false
 $mutex = New-Object System.Threading.Mutex($true, "SifuCustomLevelSettingsWindow", [ref]$created)
 if (-not $created) { exit }
 
-$modDir     = "C:\Program Files\Epic Games\Sifu\Sifu\Binaries\Win64\ue4ss\Mods\InfiniteArena"
+$modDir     = $ModDir   # (PowerShell names ignore case: the same variable as the parameter above)
 $settings   = Join-Path $modDir "customlevel.lua"
 $statusFile = Join-Path $modDir "customlevel_status.txt"
 $types      = @("Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple", "SuperGrunt")   # SuperGrunt = spawns as the buffed "Last Man" Grunt (2026-12-04)
