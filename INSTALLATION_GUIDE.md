@@ -34,9 +34,10 @@ Linux: see the notes at the end.
 
 ## Linux (Steam / Proton)
 
-`<Sifu>` is usually `~/.local/share/Steam/steamapps/common/Sifu` (or `~/.steam/steam/steamapps/common/Sifu`, the same folder).
-No admin rights needed. Paths below use `/` instead of `\`.
+`<Sifu>` is usually `~/.local/share/Steam/steamapps/common/Sifu` (or `~/.steam/steam/steamapps/common/Sifu`, the same folder),
+or `<library>/steamapps/common/Sifu` on an extra Steam library drive. No admin rights needed. Paths below use `/` instead of `\`.
 
+0. Install tkinter (for the settings window; not installed by default on Linux Mint / Ubuntu): `sudo apt install python3-tk`
 1. Close Sifu.
 2. Do Windows steps 2–7 in `<Sifu>`: UE4SS into `<Sifu>/Sifu/Binaries/Win64/`, `HookLoadMap = 0`, the repo's `mod/InfiniteArena`
    into `Win64/ue4ss/Mods/`, the pak + your own `.sig` copy into `<Sifu>/Sifu/Content/Paks/~mods/`.
@@ -45,15 +46,22 @@ No admin rights needed. Paths below use `/` instead of `\`.
    This has to be done by the player in Steam (an AI assistant can't click in Steam).
 4. Start Sifu → Arenas → first Dragon card → slot 1 = **Custom Level**. It works with default settings right away
    (endless, 8 at once, weapons on), including the game's timer.
-5. **Settings window on Linux:** F6 only works on Windows. Instead, run this outside the game (it can stay open while you play):
+5. **Settings window on Linux:** the game can't start it on Linux, so start it yourself before playing:
    ```sh
-   python3 "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py"
+   python3 "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py" --install-launcher
    ```
-   Same sliders and Apply button as on Windows. If it says tkinter is missing: `sudo apt install python3-tk`.
-   (Pressing F6 on Linux writes the exact command, with your path, into `UE4SS.log`.)
-   If the game crashes at startup after installing UE4SS: set `GuiConsoleEnabled = 0` in `UE4SS-settings.ini`.
+   once, to add **"Sifu Custom Level settings"** to the app menu. From then on, start it from the menu (or run the same command
+   without `--install-launcher`). Same sliders and Apply button as on Windows.
+   - Closing it (X / Alt+F4) only **hides** it; **F6** in game (or selecting the Custom Level card) brings it back. **Quit** closes it.
+   - If F6 does nothing, the window isn't running: start it from the menu. (`UE4SS.log` shows the exact command with your path.)
 6. Check that it worked: `Win64/ue4ss/UE4SS.log` contains `[InfiniteArena] Loaded.` and
    `Linux (Proton/Wine) detected`.
+
+**Known harmless messages / issues (Linux and Windows):**
+- `UE4SS.log` shows an error from **BPModLoaderMod** ("UE4SS does not support loading mods for this game") with a stack
+  traceback at every start. That's UE4SS's own built-in mod, not InfiniteArena, and it's harmless. To silence it, set
+  `BPModLoaderMod : 0` in `Win64/ue4ss/Mods/mods.txt`.
+- If the game crashes at startup after installing UE4SS: set `GuiConsoleEnabled = 0` in `UE4SS-settings.ini`.
 
 Or, without the window, write `Win64/ue4ss/Mods/InfiniteArena/customlevel.lua` by hand (the mod re-reads it every 2 s), for example:
    ```lua

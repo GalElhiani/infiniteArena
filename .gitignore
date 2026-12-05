@@ -36,3 +36,6 @@ mod/InfiniteArena/keepbodies_trace.txt
 
 # GitHub CLI (downloaded program)
 tools/gh/
+mod/InfiniteArena/open_window.request
+mod/InfiniteArena/customlevel_linux.lock
+mod/InfiniteArena/customlevel.lua.tmp

@@ -4,6 +4,10 @@
 # Apply writes ../customlevel.lua (this file lives in Mods/InfiniteArena/tools/); the mod re-reads it every 2 s and uses it at the
 # next Custom Level start / restart. The mod's answer (APPLIED / WAITING / ERROR) comes from ../customlevel_status.txt.
 # Optional: --moddir <path to Mods/InfiniteArena> if this file was moved somewhere else.
+# The close button / Alt+F4 only HIDES the window; F6 in game (or selecting the Custom Level card) brings it back: the mod writes
+# ../open_window.request and this window watches for it. "Quit" really closes it. Starting it again also brings the open one back.
+#   python3 customlevel_linux.py --install-launcher    adds "Sifu Custom Level settings" to the desktop's app menu
+#                                                     (remove: delete ~/.local/share/applications/sifu-customlevel.desktop)
 import os
 import re
 import sys
@@ -28,6 +32,36 @@ def mod_dir():
 MOD_DIR = mod_dir()
 SETTINGS = os.path.join(MOD_DIR, "customlevel.lua")
 STATUS = os.path.join(MOD_DIR, "customlevel_status.txt")
+REQUEST = os.path.join(MOD_DIR, "open_window.request")   # written by the mod (F6 / card selected) = "show the window"
+LOCK = os.path.join(MOD_DIR, "customlevel_linux.lock")
+LAUNCHER = os.path.join(os.path.expanduser("~"), ".local", "share", "applications", "sifu-customlevel.desktop")
+
+
+def install_launcher():
+    me = os.path.abspath(__file__)
+    os.makedirs(os.path.dirname(LAUNCHER), exist_ok=True)
+    with open(LAUNCHER, "w", encoding="utf-8") as f:
+        f.write("[Desktop Entry]\nType=Application\nName=Sifu Custom Level settings\n"
+                "Comment=Settings window for the InfiniteArena Sifu mod\n"
+                'Exec=python3 "%s"\nIcon=preferences-system\nTerminal=false\nCategories=Game;\n' % me)
+    print("Added to the app menu: Sifu Custom Level settings  (" + LAUNCHER + ")")
+
+
+def already_running():
+    """True if another copy holds the lock. Then that copy is asked to show itself, and this one exits."""
+    try:
+        import fcntl
+    except ImportError:          # not Linux: no single-instance check
+        return False
+    global _lock_file
+    _lock_file = open(LOCK, "w")
+    try:
+        fcntl.flock(_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except OSError:
+        with open(REQUEST, "w") as f:
+            f.write("show\n")
+        return True
 
 
 def clamp(v, lo, hi):
@@ -109,6 +143,14 @@ def main():
         print("Warning: " + MOD_DIR + " doesn't look like the mod folder (no Scripts/ inside).")
         print("Keep this file in Mods/InfiniteArena/tools/, or pass --moddir <path to Mods/InfiniteArena>.")
 
+    if already_running():
+        print("The settings window is already running: brought it to the front.")
+        return
+    try:
+        os.remove(REQUEST)       # an old request from before this start: ignore it
+    except OSError:
+        pass
+
     root = tk.Tk()
     root.title("Sifu - Custom Level settings")
     root.resizable(False, False)
@@ -181,8 +223,12 @@ def main():
     f.grid(row=row, column=0, columnspan=3, sticky="w", padx=12, pady=(12, 2))
     tk.Button(f, text="Apply", font=bold, width=8, command=lambda: apply()).pack(side="left")
     tk.Button(f, text="Defaults", width=8, command=lambda: (set_ui(DEFAULTS), dirty.config(text="unsaved changes - press Apply"))).pack(side="left", padx=8)
+    tk.Button(f, text="Quit", width=6, command=lambda: root.destroy()).pack(side="right")
     dirty = tk.Label(f, text="", fg="dark orange")
     dirty.pack(side="left")
+    row += 1
+    tk.Label(root, text="Closing only hides this window: F6 in game brings it back. Quit closes it.",
+             fg="gray").grid(row=row, column=0, columnspan=3, sticky="w", padx=16)
 
     row += 1
     status = tk.Label(root, text="", wraplength=420, justify="left", anchor="w")
@@ -246,7 +292,22 @@ def main():
         dirty.config(text="")
         status.config(text="Saved - waiting for the mod (needs the game running)...", fg="dark orange")
 
+    def show_window():
+        root.deiconify()
+        root.lift()
+        try:
+            root.attributes("-topmost", True)
+        except tk.TclError:
+            pass
+        root.focus_force()
+
     def poll_status():
+        if os.path.exists(REQUEST):          # F6 / card selected in game, or a second start
+            try:
+                os.remove(REQUEST)
+            except OSError:
+                pass
+            show_window()
         if not local_error[0]:
             try:
                 with open(STATUS, "r", encoding="utf-8", errors="replace") as fh:
@@ -262,9 +323,13 @@ def main():
 
     set_ui(read_settings())
     root.bind("<Return>", lambda e: apply())
+    root.protocol("WM_DELETE_WINDOW", root.iconify)   # close button / Alt+F4 = hide (minimise), not quit
     poll_status()
     root.mainloop()
 
 
 if __name__ == "__main__":
-    main()
+    if "--install-launcher" in sys.argv:
+        install_launcher()
+    else:
+        main()

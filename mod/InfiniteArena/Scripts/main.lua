@@ -1212,16 +1212,26 @@ local function clDetectLinux()
 end
 local CL_ON_LINUX = clDetectLinux()
 local function clLinuxWindowPath()
+    local tail = "/tools/customlevel_linux.py"
     local rest = modDir:match("^[Zz]:[\\/](.*)$")   -- Z:\home\... = /home/...
-    if rest then return "/" .. rest:gsub("\\", "/") .. "/tools/customlevel_linux.py" end
-    return "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py"
+    if rest then return "/" .. rest:gsub("\\", "/") .. tail end
+    -- other drive letters (e.g. S: = an extra Steam library): Steam/Proton passes the game's real Linux folder
+    local install = os.getenv("STEAM_COMPAT_INSTALL_PATH")
+    local inGame = modDir:match("[\\/](Sifu[\\/]Binaries[\\/].*)$")   -- the part below the game folder
+    if install and install ~= "" and inGame then
+        return install:gsub("/+$", "") .. "/" .. inGame:gsub("\\", "/") .. tail
+    end
+    return "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena" .. tail
 end
-if CL_ON_LINUX then log("Linux (Proton/Wine) detected: settings window = python3 " .. clLinuxWindowPath()) end
+if CL_ON_LINUX then log("Linux (Proton/Wine) detected: settings window = python3 \"" .. clLinuxWindowPath() .. "\"") end
 
 local function clOpenWindow(why)
     if CL_ON_LINUX then
-        log("Settings window (" .. why .. "): on Linux, run outside the game:  python3 " .. clLinuxWindowPath()
-            .. "   (or edit customlevel.lua in the mod folder)")
+        -- a running Linux window (also when hidden / minimised) watches for this file and comes to the front
+        local f = io.open(modDir .. "/open_window.request", "w")
+        if f then f:write("show\n"); f:close() end
+        log("Settings window (" .. why .. "): asked the Linux window to show. If it isn't running, start it outside the game:"
+            .. "  python3 \"" .. clLinuxWindowPath() .. "\"  (or the 'Sifu Custom Level settings' app-menu entry)")
         return
     end
     log("Opening the Custom Level settings window (" .. why .. ")")
