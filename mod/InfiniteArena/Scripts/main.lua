@@ -952,6 +952,8 @@ end)
 local CL_PATH   = "/Game/Blueprints/Arena/Challenges/Custom/CustomLevel_Wave.Default__CustomLevel_Wave_C"
 local CL_FILE   = modDir .. "/customlevel.lua"
 local CL_STATUS = modDir .. "/customlevel_status.txt"
+local CL_REQUEST = modDir .. "/open_window.request"   -- Linux: "show the settings window" (the window deletes it when seen)
+local clReqTime = nil                                  -- os.time() of the last request not yet checked
 -- used while customlevel.lua doesn't exist; the same values as the settings windows' "Defaults" button
 local CL_DEFAULT_TEXT = [[
 return {
@@ -1168,6 +1170,16 @@ end
 LoopInGameThreadWithDelay(2000, function()
     ExecuteInGameThread(function()
         safe("customlevel", function()
+            -- Linux: a request still there after about 3 s = the settings window isn't running (shown on the UE4SS console + log)
+            if clReqTime and os.time() - clReqTime >= 3 then
+                clReqTime = nil
+                local rf = io.open(CL_REQUEST, "r")
+                if rf then
+                    rf:close()
+                    log("Settings window NOT RUNNING: start it from the app menu ('Sifu Custom Level settings') or add it to"
+                        .. " Sifu's Steam launch options (see INSTALLATION_GUIDE.md, Linux).")
+                end
+            end
             -- No customlevel.lua yet (e.g. Linux, where the Windows window can't run): use the built-in defaults, so the
             -- Custom Level still gets its settings + the game's timer (2026-12-05: a Linux tester had no timer because of this).
             local text = readFile(CL_FILE) or CL_DEFAULT_TEXT
@@ -1228,8 +1240,8 @@ if CL_ON_LINUX then log("Linux (Proton/Wine) detected: settings window = python3
 local function clOpenWindow(why)
     if CL_ON_LINUX then
         -- a running Linux window (also when hidden / minimised) watches for this file and comes to the front
-        local f = io.open(modDir .. "/open_window.request", "w")
-        if f then f:write("show\n"); f:close() end
+        local f = io.open(CL_REQUEST, "w")
+        if f then f:write("show\n"); f:close(); clReqTime = os.time() end
         log("Settings window (" .. why .. "): asked the Linux window to show. If it isn't running, start it outside the game:"
             .. "  python3 \"" .. clLinuxWindowPath() .. "\"  (or the 'Sifu Custom Level settings' app-menu entry)")
         return

@@ -41,20 +41,28 @@ or `<library>/steamapps/common/Sifu` on an extra Steam library drive. No admin r
 1. Close Sifu.
 2. Do Windows steps 2–7 in `<Sifu>`: UE4SS into `<Sifu>/Sifu/Binaries/Win64/`, `HookLoadMap = 0`, the repo's `mod/InfiniteArena`
    into `Win64/ue4ss/Mods/`, the pak + your own `.sig` copy into `<Sifu>/Sifu/Content/Paks/~mods/`.
-3. Steam → Sifu → Properties → Launch options: `WINEDLLOVERRIDES="dwmapi=n,b" %command%`
-   (Epic via Heroic: add the environment variable `WINEDLLOVERRIDES` = `dwmapi=n,b` in the game's settings.)
+3. Steam → Sifu → Properties → Launch options (this also starts the settings window, minimised, together with the game;
+   replace `<Sifu>` with your real Sifu folder):
+   ```
+   python3 "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py" --minimized & WINEDLLOVERRIDES="dwmapi=n,b" %command%
+   ```
+   The required part is `WINEDLLOVERRIDES="dwmapi=n,b" %command%` (it makes Proton load UE4SS); the part before `&` is the
+   settings window. (Epic via Heroic: add the environment variable `WINEDLLOVERRIDES` = `dwmapi=n,b` in the game's settings.)
    This has to be done by the player in Steam (an AI assistant can't click in Steam).
 4. Start Sifu → Arenas → first Dragon card → slot 1 = **Custom Level**. It works with default settings right away
    (endless, 8 at once, weapons on), including the game's timer.
-5. **Settings window on Linux:** the game can't start it on Linux, so start it yourself before playing:
-   ```sh
-   python3 "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py" --install-launcher
-   ```
-   once, to add **"Sifu Custom Level settings"** to the app menu. From then on, start it from the menu (or run the same command
-   without `--install-launcher`). Same sliders and Apply button as on Windows.
-   - While Sifu runs, closing it (X / Alt+F4) only **hides** it; **F6** in game (or selecting the Custom Level card) brings it back.
-     When Sifu isn't running, X closes it normally, and it closes by itself about 30 s after Sifu exits. **Quit** always closes it.
-   - If F6 does nothing, the window isn't running: start it from the menu. (`UE4SS.log` shows the exact command with your path.)
+5. **Settings window on Linux** (same sliders and Apply button as on Windows). The game itself can't start a Linux program,
+   so the window runs next to the game:
+   - With the launch option from step 3 it starts minimised with Sifu. **F6** in game (or selecting the Custom Level card)
+     brings it to the front. It closes by itself about 20 s after Sifu exits (and after 5 min if Sifu never starts).
+   - **Minimise** it to get it out of the way. Closing it (X / Alt+F4 / Quit) really closes it, and F6 can't reopen it.
+     Then start it again from the app menu. To add it there once:
+     ```sh
+     python3 "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py" --install-launcher
+     ```
+     (adds **"Sifu Custom Level settings"**; remove: delete `~/.local/share/applications/sifu-customlevel.desktop`).
+   - If F6 does nothing, the window isn't running: the UE4SS console / `UE4SS.log` says "Settings window NOT RUNNING" a few
+     seconds later, and shows the exact command with your path.
    - If the window doesn't come up over the game in fullscreen: Alt+Tab to it, or set Sifu's display mode to **windowed**
      (or borderless windowed).
 6. Check that it worked: `Win64/ue4ss/UE4SS.log` contains `[InfiniteArena] Loaded.` and
