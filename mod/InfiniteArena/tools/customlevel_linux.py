@@ -4,13 +4,16 @@
 # Apply writes ../customlevel.lua (this file lives in Mods/InfiniteArena/tools/); the mod re-reads it every 2 s and uses it at the
 # next Custom Level start / restart. The mod's answer (APPLIED / WAITING / ERROR) comes from ../customlevel_status.txt.
 # Optional: --moddir <path to Mods/InfiniteArena> if this file was moved somewhere else.
-# The close button / Alt+F4 only HIDES the window; F6 in game (or selecting the Custom Level card) brings it back: the mod writes
-# ../open_window.request and this window watches for it. "Quit" really closes it. Starting it again also brings the open one back.
+# While Sifu runs, the close button / Alt+F4 only HIDE the window; F6 in game (or selecting the Custom Level card) brings it back:
+# the mod writes ../open_window.request and this window watches for it. When Sifu isn't running (no fresh ../status.txt heartbeat),
+# closing really closes it, and it closes by itself about 30 s after Sifu exits. "Quit" always closes it.
+# Starting it again also brings the open one back.
 #   python3 customlevel_linux.py --install-launcher    adds "Sifu Custom Level settings" to the desktop's app menu
 #                                                     (remove: delete ~/.local/share/applications/sifu-customlevel.desktop)
 import os
 import re
 import sys
+import time
 
 TYPES = ["Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple", "SuperGrunt"]  # SuperGrunt = buffed "Last Man" Grunt
 WEAPONS = ["Bottle", "WoodenStick", "WoodBat", "BoStaff", "MetalBat", "Knife", "Machete"]
@@ -33,6 +36,21 @@ MOD_DIR = mod_dir()
 SETTINGS = os.path.join(MOD_DIR, "customlevel.lua")
 STATUS = os.path.join(MOD_DIR, "customlevel_status.txt")
 REQUEST = os.path.join(MOD_DIR, "open_window.request")   # written by the mod (F6 / card selected) = "show the window"
+HEARTBEAT = os.path.join(MOD_DIR, "status.txt")          # the mod rewrites it every second while the game runs
+GAME_RUNNING_AGE = 10    # heartbeat younger than this (s) = Sifu is running
+AUTO_QUIT_AGE = 30       # Sifu was running and the heartbeat is older than this (s) = Sifu exited -> the window closes too
+
+
+def heartbeat_age():
+    try:
+        return time.time() - os.path.getmtime(HEARTBEAT)
+    except OSError:
+        return None
+
+
+def game_running():
+    age = heartbeat_age()
+    return age is not None and age < GAME_RUNNING_AGE
 LOCK = os.path.join(MOD_DIR, "customlevel_linux.lock")
 LAUNCHER = os.path.join(os.path.expanduser("~"), ".local", "share", "applications", "sifu-customlevel.desktop")
 
@@ -223,12 +241,13 @@ def main():
     f.grid(row=row, column=0, columnspan=3, sticky="w", padx=12, pady=(12, 2))
     tk.Button(f, text="Apply", font=bold, width=8, command=lambda: apply()).pack(side="left")
     tk.Button(f, text="Defaults", width=8, command=lambda: (set_ui(DEFAULTS), dirty.config(text="unsaved changes - press Apply"))).pack(side="left", padx=8)
-    tk.Button(f, text="Quit", width=6, command=lambda: root.destroy()).pack(side="right")
+    tk.Button(f, text="Quit", width=6, command=lambda: close_app()).pack(side="right")
     dirty = tk.Label(f, text="", fg="dark orange")
     dirty.pack(side="left")
     row += 1
-    tk.Label(root, text="Closing only hides this window: F6 in game brings it back. Quit closes it.",
-             fg="gray").grid(row=row, column=0, columnspan=3, sticky="w", padx=16)
+    tk.Label(root, text="While Sifu runs, closing only hides this window (F6 in game brings it back).\n"
+                        "It closes by itself when Sifu exits. Quit always closes it.",
+             fg="gray", justify="left").grid(row=row, column=0, columnspan=3, sticky="w", padx=16)
 
     row += 1
     status = tk.Label(root, text="", wraplength=420, justify="left", anchor="w")
@@ -294,14 +313,38 @@ def main():
 
     def show_window():
         root.deiconify()
-        root.lift()
-        try:
+        try:                                  # re-assert "on top" so the window manager raises it again
+            root.attributes("-topmost", False)
             root.attributes("-topmost", True)
         except tk.TclError:
             pass
+        root.lift()
         root.focus_force()
 
+    def on_close():                           # X button / Alt+F4
+        if game_running():
+            root.iconify()                    # Sifu running: only hide, F6 brings it back
+        else:
+            close_app()                       # Sifu not running: a normal close
+
+    seen_game = [False]
+    poll_job = [None]
+
+    def close_app():
+        if poll_job[0] is not None:
+            try:
+                root.after_cancel(poll_job[0])   # no "invalid command name" message on exit
+            except tk.TclError:
+                pass
+        root.destroy()
+
     def poll_status():
+        age = heartbeat_age()
+        if age is not None and age < GAME_RUNNING_AGE:
+            seen_game[0] = True
+        elif seen_game[0] and (age is None or age > AUTO_QUIT_AGE):
+            close_app()                       # Sifu exited: close with it
+            return
         if os.path.exists(REQUEST):          # F6 / card selected in game, or a second start
             try:
                 os.remove(REQUEST)
@@ -316,14 +359,14 @@ def main():
                 status.config(text="Mod: " + line, fg=color)
             except OSError:
                 status.config(text="Mod: no answer yet (start Sifu)", fg="gray")
-        root.after(1000, poll_status)
+        poll_job[0] = root.after(1000, poll_status)
 
     for v in [inf, count, maxat, weap, keep] + list(mix.values()) + list(wmix.values()):
         v.trace_add("write", changed) if hasattr(v, "trace_add") else v.trace("w", changed)
 
     set_ui(read_settings())
     root.bind("<Return>", lambda e: apply())
-    root.protocol("WM_DELETE_WINDOW", root.iconify)   # close button / Alt+F4 = hide (minimise), not quit
+    root.protocol("WM_DELETE_WINDOW", on_close)   # close button / Alt+F4: hide while Sifu runs, else close
     poll_status()
     root.mainloop()
 

@@ -52,8 +52,11 @@ or `<library>/steamapps/common/Sifu` on an extra Steam library drive. No admin r
    ```
    once, to add **"Sifu Custom Level settings"** to the app menu. From then on, start it from the menu (or run the same command
    without `--install-launcher`). Same sliders and Apply button as on Windows.
-   - Closing it (X / Alt+F4) only **hides** it; **F6** in game (or selecting the Custom Level card) brings it back. **Quit** closes it.
+   - While Sifu runs, closing it (X / Alt+F4) only **hides** it; **F6** in game (or selecting the Custom Level card) brings it back.
+     When Sifu isn't running, X closes it normally, and it closes by itself about 30 s after Sifu exits. **Quit** always closes it.
    - If F6 does nothing, the window isn't running: start it from the menu. (`UE4SS.log` shows the exact command with your path.)
+   - If the window doesn't come up over the game in fullscreen: Alt+Tab to it, or set Sifu's display mode to **windowed**
+     (or borderless windowed).
 6. Check that it worked: `Win64/ue4ss/UE4SS.log` contains `[InfiniteArena] Loaded.` and
    `Linux (Proton/Wine) detected`.
 
