@@ -2,8 +2,9 @@
 # Apply writes ...\Mods\InfiniteArena\customlevel.lua; the mod applies it within 2 s (used at the next run start / restart).
 # Shows the mod's answer from customlevel_status.txt (APPLIED / WAITING / ERROR).
 # -ModDir: the mod's folder. The mod passes it when it opens the window (F6), so Epic, Steam and any install folder work.
-# Started by hand (customlevel.bat) without it, the Epic default below is used.
-param([string]$ModDir = "C:\Program Files\Epic Games\Sifu\Sifu\Binaries\Win64\ue4ss\Mods\InfiniteArena")
+# Started by hand (customlevel.bat next to this file) without it, the folder above this script's own folder is used
+# (this file lives in Mods\InfiniteArena\tools\).
+param([string]$ModDir = (Split-Path -Parent $PSScriptRoot))
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -140,7 +141,7 @@ function Update-Labels {
 function Write-Settings {
     $b = { param($v) if ($v) { "true" } else { "false" } }
     $lines = @(
-        "-- Custom Level settings. Written by the settings window (Desktop\SifuMod\tools\customlevel.bat, or F6 in game); you can also edit it by hand.",
+        "-- Custom Level settings. Written by the settings window (F6 in game, or tools\customlevel.bat in this folder); you can also edit it by hand.",
         "-- The mod re-reads this file every 2 s; changes are used at the next Custom Level start / restart.",
         "return {",
         "    Infinite  = $(& $b $chkInf.Checked),",

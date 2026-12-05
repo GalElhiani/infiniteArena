@@ -15,8 +15,10 @@ It has two parts:
 - a **pak mod** (`Sifu\Content\Paks\~mods\CustomLevel_P.pak` + `.sig`) that adds the Custom Level challenge to the Arenas menu
   (Dragon row, first card `Arena.Batch.16`, slot 1, on the Dancefloor map), built by `SifuMod\work\build.sh` / `build.py`;
 - a **UE4SS v4.0.0 Lua mod** (`ue4ss\Mods\InfiniteArena\Scripts\main.lua`, about 1,500 lines) that applies the settings live;
-- plus an **external settings window** `SifuMod\tools\customlevel.bat` (`customlevel.ps1`; opens with F6 or when the Custom Level
-  slot is highlighted) that writes `Mods\InfiniteArena\customlevel.lua`.
+- plus an **external settings window** `Mods\InfiniteArena\tools\customlevel.ps1` (+ `customlevel.bat`; opens with F6 or when the
+  Custom Level slot is highlighted) that writes `Mods\InfiniteArena\customlevel.lua`. **Since 2026-12-05 it ships INSIDE the mod
+  folder** (repo: `mod\InfiniteArena\tools\`); main.lua finds it via `modDir`, so any install folder / OneDrive desktop works.
+  `SifuMod\tools\customlevel.bat` is now only a dev shortcut to the installed Epic copy. Backups: `*.bak_windowpath`.
 
 ### Releases (snapshots with restore steps in `SifuMod\releases\<version>\VERSION.txt`)
 - **v1.0.0**: Custom Level slot, endless/fixed waves, enemy mix, no opening fight.

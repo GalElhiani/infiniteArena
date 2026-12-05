@@ -85,7 +85,7 @@ In The Rain, challenge 1, round 3 never ends (100+ kills tested), **from the fir
 | Custom Level runs on the Dancefloor | ✅ the map loads |
 | Custom Level enemies keep spawning (endless) | ✅ works |
 | No opening fight in Custom Level | ✅ works (own layout copy + an entry in the main Dancefloor map) |
-| Settings window (`tools\customlevel.bat`, F6, or auto-open on the slot) with Apply | ✅ works, also during a run (used at the next start/restart) |
+| Settings window (`Mods\InfiniteArena\tools\customlevel.bat`, F6, or auto-open on the slot) with Apply | ✅ works, also during a run (used at the next start/restart) |
 | Enemy count (number or infinite), fighting at once (number), enemy mix (% sliders) | ✅ works |
 | Weapons on/off + weapon mix (incl. knife (kodachi) + machete), only Servants/Grunts armed | ✅ works |
 | Up to about 60 enemies in the fight (60 spawn points, staggered 0.75 s) | ✅ works. Above about 12, many wait idle (Sifu AI design, accepted) |
@@ -118,7 +118,7 @@ on the Dancefloor and puts it in the Arenas menu.
 - ✅ Endless enemies (built on CHAL04A, which despite its name is a real wave layout), and no opening fight (own layout copy).
 
 ### ✅ Phase 3: Customization. Done (v1.0.0 -> v1.1.0).
-- ✅ Settings window `tools\customlevel.bat` (or F6 in game, or it auto-opens on the Custom Level slot), with Apply. It works during a run
+- ✅ Settings window `Mods\InfiniteArena\tools\customlevel.bat` (or F6 in game, or it auto-opens on the Custom Level slot), with Apply. It works during a run
   (used at the next start / restart).
 - ✅ Enemy count (number or infinite), fighting at once (number, 1+), enemy mix (slider per type, %).
 - ✅ Weapons on/off + weapon mix (bottle, wooden stick, wooden bat, bo staff, metal bat, knife (kodachi), machete). Only Servants and

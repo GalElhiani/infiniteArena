@@ -33,3 +33,6 @@ mod/InfiniteArena/status.txt
 mod/InfiniteArena/originals.lua
 mod/InfiniteArena/actors_dump.txt
 mod/InfiniteArena/keepbodies_trace.txt
+
+# GitHub CLI (downloaded program)
+tools/gh/

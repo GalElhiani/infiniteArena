@@ -603,8 +603,17 @@ local function preApplyConfiguredArena()
     preAppliedRound = idx and (idx + 1) or nil
 end
 
+-- Endless-arena fix 2026-12-05: normal arenas are only made endless when config.lua's Arena names them on purpose.
+-- (Before, EVERY wave arena got the endless round + frozen timer, so normal arenas never ended.)
+local function isTargetArena(obj)
+    if not cfg.Arena or cfg.Arena == "" then return false end
+    local chal = tostring(cfg.Arena):match("/([^/]+)$")
+    return chal ~= nil and obj:GetFullName():find(chal .. ".Default__", 1, true) ~= nil
+end
+
 local function makeFinalWaveEndless(obj)
     if obj:GetFullName():find("CustomLevel_Wave", 1, true) then return end  -- Custom Level: managed by customlevel.lua
+    if not isTargetArena(obj) then return end  -- normal arena not chosen in config.lua: leave it alone
     local challenge = obj:GetOuter()
     if not challenge or not challenge:IsValid() then log("Endless wave: challenge not found."); return end
     local idx = makeChallengeEndless(challenge, state.origFinal)
@@ -650,6 +659,25 @@ adoptObjective = function(obj)
     if obj:GetFullName():find("CustomLevel_Wave", 1, true) then
         -- Custom Level: don't raise the final wave (a fixed enemy count must be able to end the arena normally).
         if state.objAddr ~= addr then state.objAddr = addr; objective = obj; log("Custom Level arena: using the customlevel.lua settings.") end
+        return
+    end
+    if not isTargetArena(obj) then
+        -- Normal arena: don't make it endless. Repair a final wave index we raised earlier this game session.
+        if state.objAddr ~= addr then
+            state.objAddr = addr
+            objective = obj
+            state.untouched = true
+            if obj.m_iFinalWaveIndex == BIG_FINAL_WAVE then
+                local real = realFinalWave(obj)
+                if real then
+                    obj.m_iFinalWaveIndex = real
+                    log("Normal arena: final wave index restored to " .. real .. " (was raised earlier this session).")
+                else
+                    log("Normal arena: final wave index is raised, but the real value is unknown (restart Sifu to reset it).")
+                end
+            end
+            vlog("Normal arena, left alone: " .. obj:GetFullName())
+        end
         return
     end
     if state.objAddr ~= addr then
@@ -716,7 +744,7 @@ local function tick()
     if obj == nil then return end
     adoptObjective(obj)
 
-    if state.finished then return end
+    if state.finished or state.untouched then return end  -- untouched = normal arena: no timer freeze, no kill target
 
     -- Timer
     if cfg.FreezeTimer then
@@ -924,8 +952,9 @@ end)
 local CL_PATH   = "/Game/Blueprints/Arena/Challenges/Custom/CustomLevel_Wave.Default__CustomLevel_Wave_C"
 local CL_FILE   = modDir .. "/customlevel.lua"
 local CL_STATUS = modDir .. "/customlevel_status.txt"
--- the settings window (opened by F6 / menu event): <your user folder>/Desktop/SifuMod/tools/customlevel.ps1
-local CL_WINDOW = (os.getenv("USERPROFILE") or ""):gsub("\\", "/") .. "/Desktop/SifuMod/tools/customlevel.ps1"
+-- the settings window (opened by F6 / menu event) ships inside the mod folder: Mods/InfiniteArena/tools/customlevel.ps1
+-- (2026-12-05: was <user folder>/Desktop/SifuMod/tools, which broke for other install spots and OneDrive desktops)
+local CL_WINDOW = modDir:gsub("\\", "/") .. "/tools/customlevel.ps1"
 -- [11] = Super Grunt (2026-12-04): the pak's wave bucket for EAIArchetype 11 (Yang's slot, borrowed) spawns Grunts that start as
 -- the buffed "Last Man" (own scenario + bank row in the pak). Unarmed: the Last Man drops any weapon at the start.
 local CL_TYPES  = { [1] = "Servant", [2] = "Grunt", [3] = "Flashkick", [4] = "BigGuy", [5] = "Bodyguard", [6] = "Firedisciple",
