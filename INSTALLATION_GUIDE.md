@@ -34,13 +34,28 @@ Linux: see the notes at the end.
 
 ## Linux (Steam / Proton)
 
+`<Sifu>` is usually `~/.local/share/Steam/steamapps/common/Sifu` (or `~/.steam/steam/steamapps/common/Sifu`, the same folder).
+No admin rights needed. Paths below use `/` instead of `\`.
+
 1. Close Sifu.
-2. Do Windows steps 2–7 in `<Sifu>` (Linux path above).
+2. Do Windows steps 2–7 in `<Sifu>`: UE4SS into `<Sifu>/Sifu/Binaries/Win64/`, `HookLoadMap = 0`, the repo's `mod/InfiniteArena`
+   into `Win64/ue4ss/Mods/`, the pak + your own `.sig` copy into `<Sifu>/Sifu/Content/Paks/~mods/`.
 3. Steam → Sifu → Properties → Launch options: `WINEDLLOVERRIDES="dwmapi=n,b" %command%`
    (Epic via Heroic: add the environment variable `WINEDLLOVERRIDES` = `dwmapi=n,b` in the game's settings.)
-4. Start Sifu → Arenas → first Dragon card → slot 1 = **Custom Level**.
-5. The F6 settings window is Windows-only. Instead, write
-   `Win64/ue4ss/Mods/InfiniteArena/customlevel.lua` by hand (the mod re-reads it every 2 s), for example:
+   This has to be done by the player in Steam (an AI assistant can't click in Steam).
+4. Start Sifu → Arenas → first Dragon card → slot 1 = **Custom Level**. It works with default settings right away
+   (endless, 8 at once, weapons on), including the game's timer.
+5. **Settings window on Linux:** F6 only works on Windows. Instead, run this outside the game (it can stay open while you play):
+   ```sh
+   python3 "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py"
+   ```
+   Same sliders and Apply button as on Windows. If it says tkinter is missing: `sudo apt install python3-tk`.
+   (Pressing F6 on Linux writes the exact command, with your path, into `UE4SS.log`.)
+   If the game crashes at startup after installing UE4SS: set `GuiConsoleEnabled = 0` in `UE4SS-settings.ini`.
+6. Check that it worked: `Win64/ue4ss/UE4SS.log` contains `[InfiniteArena] Loaded.` and
+   `Linux (Proton/Wine) detected`.
+
+Or, without the window, write `Win64/ue4ss/Mods/InfiniteArena/customlevel.lua` by hand (the mod re-reads it every 2 s), for example:
    ```lua
    return {
        Infinite = true, Count = 50, MaxAtOnce = 8, Weapons = true, KeepBodies = false,

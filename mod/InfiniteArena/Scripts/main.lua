@@ -952,6 +952,14 @@ end)
 local CL_PATH   = "/Game/Blueprints/Arena/Challenges/Custom/CustomLevel_Wave.Default__CustomLevel_Wave_C"
 local CL_FILE   = modDir .. "/customlevel.lua"
 local CL_STATUS = modDir .. "/customlevel_status.txt"
+-- used while customlevel.lua doesn't exist; the same values as the settings windows' "Defaults" button
+local CL_DEFAULT_TEXT = [[
+return {
+    Infinite = true, Count = 50, MaxAtOnce = 8, Weapons = true, KeepBodies = false,
+    Mix = { Servant = 40, Grunt = 25, Flashkick = 15, BigGuy = 10, Bodyguard = 10, Firedisciple = 0, SuperGrunt = 0 },
+    WeaponMix = { Bottle = 15, WoodenStick = 15, WoodBat = 15, BoStaff = 15, MetalBat = 15, Knife = 15, Machete = 10 },
+}
+]]
 -- the settings window (opened by F6 / menu event) ships inside the mod folder: Mods/InfiniteArena/tools/customlevel.ps1
 -- (2026-12-05: was <user folder>/Desktop/SifuMod/tools, which broke for other install spots and OneDrive desktops)
 local CL_WINDOW = modDir:gsub("\\", "/") .. "/tools/customlevel.ps1"
@@ -1160,8 +1168,9 @@ end
 LoopInGameThreadWithDelay(2000, function()
     ExecuteInGameThread(function()
         safe("customlevel", function()
-            local text = readFile(CL_FILE)
-            if not text then return end
+            -- No customlevel.lua yet (e.g. Linux, where the Windows window can't run): use the built-in defaults, so the
+            -- Custom Level still gets its settings + the game's timer (2026-12-05: a Linux tester had no timer because of this).
+            local text = readFile(CL_FILE) or CL_DEFAULT_TEXT
             if text ~= clLastText then clLastText = text; clPending = true end
             local cdo = StaticFindObject(CL_PATH)
             local addr = (cdo and cdo:IsValid()) and cdo:GetAddress() or nil
@@ -1189,7 +1198,32 @@ end)
 ---------------------------------------------------------------------------
 -- Open the settings window: hotkey F6, or automatically when the Custom Level challenge gets focus in the Arenas menu.
 ---------------------------------------------------------------------------
+-- Linux (Steam Proton / Wine, 2026-12-05): the Windows window (PowerShell) can't run there, and a native Linux program can't be
+-- started reliably from inside Proton's container. So on Linux the player runs tools/customlevel_linux.py outside the game.
+-- Wine shows the Linux root as drive Z: and passes the Linux environment (Proton/Wine variables) through to the game.
+local function clDetectLinux()
+    for _, v in ipairs({ "STEAM_COMPAT_DATA_PATH", "WINEPREFIX", "WINELOADER", "WINEDLLOVERRIDES" }) do
+        local val = os.getenv(v)
+        if val and val ~= "" then return true end
+    end
+    local f = io.open("Z:/etc/os-release", "r")
+    if f then f:close(); return true end
+    return false
+end
+local CL_ON_LINUX = clDetectLinux()
+local function clLinuxWindowPath()
+    local rest = modDir:match("^[Zz]:[\\/](.*)$")   -- Z:\home\... = /home/...
+    if rest then return "/" .. rest:gsub("\\", "/") .. "/tools/customlevel_linux.py" end
+    return "<Sifu>/Sifu/Binaries/Win64/ue4ss/Mods/InfiniteArena/tools/customlevel_linux.py"
+end
+if CL_ON_LINUX then log("Linux (Proton/Wine) detected: settings window = python3 " .. clLinuxWindowPath()) end
+
 local function clOpenWindow(why)
+    if CL_ON_LINUX then
+        log("Settings window (" .. why .. "): on Linux, run outside the game:  python3 " .. clLinuxWindowPath()
+            .. "   (or edit customlevel.lua in the mod folder)")
+        return
+    end
     log("Opening the Custom Level settings window (" .. why .. ")")
     -- 'start' returns at once; the window itself makes sure only one copy runs
     -- -ModDir tells the window where this mod lives (Epic, Steam or any install folder; 2026-12-04)
