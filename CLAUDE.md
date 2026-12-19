@@ -2,7 +2,7 @@
 
 Read [`README.md`](README.md) for the goal and roadmap. This file is the **verified technical state**:
 paths, how things work, what was tested, and what does NOT work (so nobody repeats it).
-Last updated: 2026-12-02. **Start with section 0** (the briefing); the numbered sections below are the detailed history.
+Last updated: 2026-12-19. **Start with section 0** (the briefing); the numbered sections below are the detailed history.
 
 ---
 
@@ -24,7 +24,9 @@ It has two parts:
 - **v1.0.0**: Custom Level slot, endless/fixed waves, enemy mix, no opening fight.
 - **v1.1.0**: number box for "fighting at once", weapons only on Servants/Grunts, weapon mix incl. knife (kodachi) + machete,
   60 spawn points (up to about 60 enemies; above about 12 many stand idle = Sifu AI design, accepted).
-- **v1.2.0 (current release, "works perfectly")**: "Keep dead enemies" checkbox (section 14: impostor `ImpostorFadeTime` method).
+- **v1.3.0 (current release, 2026-12-19; GitHub tag + release with the pak)**: weapons per enemy type, exact-numbers mode, Adv + mini-boss
+  enemies (section 12b; new pak), Super Grunt removed. Scoring / medals are on hold until there's a finished product (the user).
+- **v1.2.0 ( "works perfectly")**: "Keep dead enemies" checkbox (section 14: impostor `ImpostorFadeTime` method).
 
 ### Not released yet (live in main.lua since v1.2.0; backup from before: `SifuMod\main.lua.bak_v120plus`)
 - Phase 3d scoring work (section 15 + README Phase 3d):
@@ -61,10 +63,13 @@ It has two parts:
   showed `main.lua:1179: Function 'FindAllOf' cannot be called with 0 parameters` on a line that clearly passes one argument
   (the argument was lost mid-call). Explains crashes while idle (about 8 loops run every second, paused or not). Not 100% proven
   (no memory dump).
-- **Fix (2026-12-03, approved):** both loops now wrap ALL their work in `ExecuteInGameThread`; every `LoopAsync` in main.lua now
-  only hands work to the game thread. **Rule: never run Lua code directly inside `LoopAsync`; always `ExecuteInGameThread` first.**
-  Backup from before: `SifuMod\main.lua.bak_threadfix`. Written while Sifu was closed: check `UE4SS.log` for `Loaded.` at the next
-  start, then see whether the crashes stop.
+- **Fix 1 (2026-12-03):** both loops wrapped ALL their work in `ExecuteInGameThread` (`LoopAsync` only handed work over).
+  Not enough: even that hand-off raced (a crash inside UE4SS + "Ref was not function" in the log).
+- **Fix 2 (2026-12-03, current):** every loop is now `LoopInGameThreadWithDelay` (it runs on the game thread only). **Rule: never use
+  `LoopAsync` / `ExecuteWithDelay` / `ExecuteAsync` in this mod; all Lua runs on the game thread.** (The comment above the config
+  watcher in main.lua says the same.) Backup from before fix 1: `SifuMod\main.lua.bak_threadfix`.
+- **Result:** no Sifu crash in Windows Error Reporting from 2026-12-03 evening to 2026-12-17 (checked; this includes a 400 s,
+  66-kill Custom Level run on 12-17). The fix looks effective.
 
 ### The user's working rules (always follow)
 - **Only ADD files; never modify or delete original game files**, so the mod can be removed cleanly. Pak overrides inside `~mods`
@@ -406,6 +411,13 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
   Each has a weapon pool: Bottle, WoodenStick, WoodBat, BoStaff, MetalBat (50 each; class imports copied from CHAL02 / CHAL06),
   `m_iWeaponSpawnFrequency` 1..2 (the value the game's own CHAL02 uses). Defaults are overwritten by Lua.
 - **Settings file:** `Mods\InfiniteArena\customlevel.lua` (`Infinite`, `Count`, `MaxAtOnce`, `Weapons`, `Mix = {type = share}`).
+  - **Exact numbers mode (2026-12-17):** `MixMode = "exact"` + `Exact = {type = n}` (default `"percent"` = use `Mix`). With
+    Infinite, n = how many of that type fight at once (MaxAtOnce = the sum); with a fixed count, n = how many of that type in
+    total (Count = the sum; at once per type = share of MaxAtOnce). Both windows have a "Switch to exact numbers" button next to
+    ENEMY MIX; Mix and Exact are saved separately, so switching loses nothing. The window never writes the sum into the
+    Count / MaxAtOnce box (that overwrote the user's value when Infinite was toggled): the derived box is hidden and its label
+    shows "N enemies (sum of the numbers below)" (the user chose this over capping the numbers at MaxAtOnce). Lua: `clPlan()`. Window backups:
+    `SifuMod\customlevel*.bak_exactmode`.
 - **Lua applier** (end of main.lua): every 2 s, if the file changed or the challenge object (re)appeared AND no arena is loaded,
   write into `Default__CustomLevel_Wave_C`, wave 1:
   - per type: share = Mix/total. Max at once = round(share x MaxAtOnce), at least 1 if active.
@@ -478,6 +490,13 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
     Each weapon's `m_iWeaponNumber` = round(share x 50), at least 1 if > 0. Matched by `m_WeaponClass:GetFName()` (`CL_WEAPONS` map).
     The status line warns if a weapon class isn't recognised.
   - The user asked NOT to survey the game's challenges for weapon data (they know it). Don't re-run that survey.
+  - **Superseded 2026-12-17 (the user asked for this survey):** weapons are per enemy type, not "Servant/Grunt get all".
+    All 121 arena challenges (`work\survey_json\`) were tallied for enemy-type/weapon pairs used in waves:
+    Servant = bottle, wooden stick, wood bat, metal bat, machete (+ bamboo stick, pipe, snowball; not in our pak);
+    Grunt = bottle, wooden stick, wood bat, metal bat, **knife**, machete (+ bamboo stick, pipe);
+    **Firedisciple = bo staff only**; Flashkick / BigGuy / Bodyguard = none. Bo staff is never on Servants or Grunts; the knife
+    is never on Servants. main.lua `CL_ARMED` is now a per-type table of allowed weapons (backup before:
+    `SifuMod\main.lua.bak_weaponrules`). The status line warns when no chosen type can use the chosen weapons.
 - **Knives (v1.1, pak rebuilt, installs when Sifu closes):** `BPWeapon_Kodachi_C` ("Knife (kodachi)": this IS the game's knife, there's
   no other) and `BP_Weapon_Machete_C`, under `LDIngredients/Weapons/BladeFamily/`. No template challenge imports them, so build.py
   clones the bottle's import pair with the new names. Boss-only blades left out: Kuroki's `ShiroizuDagger*`, Fajar's machete.
@@ -515,6 +534,70 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
     `Arena_TheDancefloor_LD` level); the clones share them. TOP_BackStairs + TOP_VIPEntrance have no sequence.
   - The wave spawners never set `m_eGlobalBehaviorAtSpawn` in any Dancefloor layout (the class default applies).
   - Open: make waiting enemies move/engage (attack-ticket data, positioning), scoped to the Custom Level.
+
+## 12b. Mini-bosses (started 2026-12-18)
+- User request: per enemy type, choose how many are mini-bosses (exact numbers AND percentage mode).
+- Game data: arena mini-boss scenarios exist for Grunt, Flashkick, BigGuy, Bodyguard, Firedisciple
+  (`DB/AI/Archetypes/<Type>/_Arena/Generic/<Type>_Scenario_ArenaMiniboss` + `..._ArchetypeDB_ArenaMiniboss`). **Servant has none.**
+  Each type also has ArenaBase / ArenaAdv. The Dancefloor CHAL04 bank has no mini-boss rows.
+- Waves count enemies per `EAIArchetype` slot only (`FAIWaveBucketDescription` has no variant field), so each mini-boss needs its
+  own slot: only the 5 boss slots 7-11 are free.
+- **The SuperGrunt (Last Man in Yang's slot 11) NEVER worked (the user), and is scrapped for now.** Root cause found (MaskResearch
+  log): every wave spawner has `m_iArchetypesMask` = a bit per EAIArchetype (`1 << value`). BP default 126 (types 1-6); 50 of our
+  60 spawners have 110 (no BigGuy), 10 have 126. **No spawner accepts slots 7-11**, so a borrowed slot can never spawn.
+  Fix for mini-bosses: in build.py, give each spawner the slot bit of every type it already accepts.
+- Plan: slots Grunt->Fajar 7, Flashkick->Sean 8, BigGuy->Kuroki 9, Bodyguard->Fengjie 10, Firedisciple->Yang 11; bank rows =
+  copies of the type's row with the ArenaMiniboss scenario; wave buckets per slot; Lua splits each type into regular + mini-boss.
+  Research loop `[MaskResearch]` at the end of main.lua (read-only): remove when done.
+- **The user now wants Adv AND Miniboss tiers** (10 combinations, only 5 slots), so the slot plan above is the fallback. Preferred: our
+  **own spawner** (the mod spawns enemies itself; also the base for a fully custom arena later).
+- Variant picks (`[PickResearch]`, 57 Grunt spawns): a run used only 5 of the 19 Grunt bank entries, about evenly (11/11/12/11/12);
+  an earlier run used a different 5. So tiers can't be mixed into the normal bank rows.
+- F5 spawn test 1 (12-18 17:07) FAILED: `BPF_SetSpawningClass` + `BPF_SetPhaseScenario` + `BPF_WantsSpawn` on a free WAVE spawner does
+  nothing. TailCoop's notes say why: wave spawners only answer their director; PLACED spawners (`BP_AISpawner_C`, 9 in our layout)
+  do answer, and their enemies fight. Test 2 (12-19, placed spawner `C4_P`, moved to the player, `m_PhaseScenario` set directly)
+  FAILED too: the scenario stuck, but `BPF_WantsSpawn` returned nil and nothing spawned (4 logged presses).
+  Test 3 (12-19 11:02) FAILED too: WantsSpawn on an untouched spawner, AskForRespawn, and the situation's own
+  `BPF_SpawnSituation(3, pawn, true, true)` all ran without errors and spawned nothing (cause unknown). **Own spawner is parked.**
+- **Back to slots (waves count exactly per slot). ROOT CAUSE of the missing Super Grunt (12-19):** the arena bank is a
+  `CompositeDataTable`; the game REBUILDS it from its 4 `ParentTables` at load, so a row that's only in the bank itself is dropped
+  (live: 13 rows, `CL_SuperGrunt` missing). The spawner masks also refused slot 11, but allowing it (all 60) didn't help on its own.
+- **Super Grunt REMOVED (user decision)** from build.py, the pak, main.lua and both windows.
+- **New pak (12-19):** our own parent table `Bank_CustomLevel_Tiers` (plain DataTable) with rows `CL_<Type>_Mini` / `CL_<Type>_Adv` for
+  Grunt, Flashkick, BigGuy, Bodyguard, Firedisciple; Mini rows default to slots 7-11, Adv rows to None. Wave buckets for 7-11
+  (0 = off); all wave spawners accept 7-11 (mask | 0xF80). Files read back OK.
+  **In-game result (12-19 11:21): ✅ WORKS.** Grunt 1 + slots 7 and 8 gave a normal Grunt, a mini-boss Grunt (the user: "one stronger")
+  and a mini-boss Flashkick. So slot 8 used the PAK's default row: Lua did write the new slots (read back 8 and 0), but the bank is a
+  soft reference, only loaded with the arena, and the write came after the run had started = after the game picked its characters.
+  A pause-menu restart loads a FRESH bank too (12-19 11:22 and 11:24: slots back at the pak's defaults, Flashkick again).
+- **Fix (12-19, ✅ WORKS in game: Adv + mini-boss Grunt on the first start, slots written in the menus):** the challenge class `CustomLevel_Wave_C` got its own variable `m_CLTierTable`
+  (FObjectProperty added in build.py) that points at `Bank_CustomLevel_Tiers`, so that table is loaded with the challenge (also in the
+  menus) and stays loaded. Lua writes the slots THERE; every fresh bank is rebuilt from its parents and should copy them.
+  Cost to check: the tier table pulls in about 20 character blueprints at game start (start time / memory).
+  If the game doesn't start: put `work\CustomLevel_P.pak.bak_tiers2` back (tiers work there, slots fixed to the mini-bosses).
+- Likely the "only 5 of 19 entries per run" rule: `UArenaSettings.m_iMaxNumberOfDifferentCharacterBP` (value not read yet).
+- Lua can read bank rows: `table:GetRowNames()`, `table:FindRow(name).m_eAIArchetype` (writing a different value works too).
+  `DataTableFunctionLibrary:GetDataTableRowNames` returns nothing in this build.
+- **Settings (12-19, ✅ in game: exact mode, Infinite, 5 mini-boss Grunts and nothing else; 11:43: all 5 slots at once = Flashkick Adv, BigGuy Adv + Mini, Bodyguard Mini, Firedisciple Mini, one each per the log. The user: the two BigGuys seemed identical (both tiers use the same 3 character models; whether their stats/moves differ noticeably is not checked). Not tested in game: percent mode, fixed counts, Adv Bodyguard / Firedisciple):** Adv and Mini-boss boxes per type (not the Servant) in both
+  windows. customlevel.lua: percent mode `AdvPct` / `MiniPct` = % of that type (the rest regular, shown as "65% regular"); exact mode =
+  three independent numbers: `Exact` = REGULAR ones, `AdvNum`, `MiniNum` (the user chose this over "stronger ones out of a total": nothing
+  to add up, no rewriting). The windows refuse more than 5 tiers at once. Lua: `clPlan` (keys `Grunt_Adv`...),
+  `clApply` gives each tier in use a slot 7-11, `clWriteTierSlots` writes them into the tier table. Tiers use their type's weapon rules.
+  BigGuy tiers are kept off the spawn points without BigGuys (mask bit 4), at the start of each run.
+- TEMPORARY `[Tiers] sent out:` log in main.lua: remove once confirmed. Mask / pick / F5 research code is removed.
+- **BigGuy tiers (files, 12-19):** health / structure: Base 210 / 250, ArenaAdv 330 / 390, Mini-boss 440 / 520 (Base and Adv also inherit
+  multipliers x1.1 / x1.3). No phase transitions. Each scenario names a `m_StrongerPhaseArchetype` (Base -> Adv -> Mini-boss -> none) and a
+  weaker one: probably what the "Stronger enemies" modifier (`BP_StrongerArchetype`) switches to. The user's test: Adv and mini-boss
+  BigGuys have the same health and both look like mini-bosses, although the log shows one of each sent out. Explained: the user had that
+  modifier ON. (Not re-tested with it off.)
+- The user confirmed: Adv and mini-boss enemies can carry weapons (they stopped the file check); tiers keep their type's weapon rules.
+- What this opens up (the user asked): our own parent table can hold ANY of the game's characters + scenarios (other maps, bosses: untested).
+  Limits: 11 kinds at once (6 types + 5 boss slots), and waves still do the spawning at the map's spawn points.
+- Backups: `work\build.py.bak_tiers`, `work\build.sh.bak_tiers`, `work\CustomLevel_P.pak.bak_tiers` (the previous installed pak).
+- The placed spawners carry their own tier: `m_SpawnParams.m_PhaseScenarios` (3 entries). `C4_P_1` is a Flashkick with
+  `FlashKick_Scenario_ArenaAdv`, so the opening fight already contains an Adv enemy.
+- `LoadAsset` fails in this UE4SS build ("asset_registry was nullptr"): Adv / Miniboss scenarios must be loaded via the pak's bank.
+- Hotkeys: F10 belongs to the ConsoleEnabler mod (opens the console). The spawn test uses F5.
 
 ## 13. Status 2026-11-28 and next steps (READ THIS FIRST)
 - **v1.2.0 = current, approved by the user ("works perfectly")**. Snapshots: `releases\v1.0.0\`, `v1.1.0\`, `v1.2.0\`

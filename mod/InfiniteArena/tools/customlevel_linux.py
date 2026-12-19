@@ -17,13 +17,21 @@ import re
 import sys
 import time
 
-TYPES = ["Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple", "SuperGrunt"]  # SuperGrunt = buffed "Last Man" Grunt
+TYPES = ["Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple"]
+# stronger variants (2026-12-19): every type except the Servant has an Adv and a mini-boss version. Saved per mode:
+# AdvPct / MiniPct = % of that type, AdvNum / MiniNum = their own numbers, next to Exact = the regular ones. The mod can use 5 of them at once.
+TIER_TYPES = ["Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple"]
+TIER_TABLES = ["AdvPct", "MiniPct", "AdvNum", "MiniNum"]
+MAX_TIERS = 5
 WEAPONS = ["Bottle", "WoodenStick", "WoodBat", "BoStaff", "MetalBat", "Knife", "Machete"]
 WEAPON_TEXT = {"Bottle": "Bottle", "WoodenStick": "Wooden stick", "WoodBat": "Wooden bat", "BoStaff": "Bo staff",
                "MetalBat": "Metal bat", "Knife": "Knife (kodachi)", "Machete": "Machete"}
-DEFAULTS = {"Infinite": True, "Count": 50, "MaxAtOnce": 8, "Weapons": True, "KeepBodies": False,
-            "Mix": {"Servant": 40, "Grunt": 25, "Flashkick": 15, "BigGuy": 10, "Bodyguard": 10, "Firedisciple": 0, "SuperGrunt": 0},
+DEFAULTS = {"Infinite": True, "Count": 50, "MaxAtOnce": 8, "Weapons": True, "KeepBodies": False, "MixMode": "percent",
+            "Mix": {"Servant": 40, "Grunt": 25, "Flashkick": 15, "BigGuy": 10, "Bodyguard": 10, "Firedisciple": 0},
+            "Exact": {"Servant": 4, "Grunt": 2, "Flashkick": 1, "BigGuy": 1, "Bodyguard": 0, "Firedisciple": 0},
             "WeaponMix": {"Bottle": 15, "WoodenStick": 15, "WoodBat": 15, "BoStaff": 15, "MetalBat": 15, "Knife": 15, "Machete": 10}}
+for _k in TIER_TABLES:
+    DEFAULTS[_k] = {_t: 0 for _t in TIER_TYPES}
 
 
 def mod_dir():
@@ -92,8 +100,10 @@ def clamp(v, lo, hi):
 # ---------- read / write customlevel.lua (same simple patterns as the Windows window) ----------
 def read_settings():
     s = {"Infinite": DEFAULTS["Infinite"], "Count": DEFAULTS["Count"], "MaxAtOnce": DEFAULTS["MaxAtOnce"],
-         "Weapons": DEFAULTS["Weapons"], "KeepBodies": DEFAULTS["KeepBodies"],
-         "Mix": dict(DEFAULTS["Mix"]), "WeaponMix": dict(DEFAULTS["WeaponMix"])}
+         "Weapons": DEFAULTS["Weapons"], "KeepBodies": DEFAULTS["KeepBodies"], "MixMode": DEFAULTS["MixMode"],
+         "Mix": dict(DEFAULTS["Mix"]), "Exact": dict(DEFAULTS["Exact"]), "WeaponMix": dict(DEFAULTS["WeaponMix"])}
+    for k in TIER_TABLES:
+        s[k] = dict(DEFAULTS[k])
     try:
         with open(SETTINGS, "r", encoding="utf-8") as f:
             txt = f.read()
@@ -112,10 +122,18 @@ def read_settings():
         v = find(key, r"\d+")
         if v is not None:
             s[key] = int(v)
-    for t in TYPES:
-        v = find(t, r"\d+")
-        if v is not None:
-            s["Mix"][t] = int(v)
+    m = re.search(r'(?m)^\s*MixMode\s*=\s*"(percent|exact)"', txt)
+    if m:
+        s["MixMode"] = m.group(1)
+    # the type names appear in both Mix and Exact: read each table's own block
+    for key in ["Mix", "Exact"] + TIER_TABLES:
+        block = re.search(r"(?ms)^\s*" + key + r"\s*=\s*\{([^}]*)\}", txt)
+        if not block:
+            continue
+        for t in s[key]:
+            m = re.search(r"(?m)^\s*" + t + r"\s*=\s*(\d+)", block.group(1))
+            if m:
+                s[key][t] = int(m.group(1))
     for w in WEAPONS:
         v = find(w, r"\d+")
         if v is not None:
@@ -133,15 +151,39 @@ def settings_text(s):
         "    Infinite  = %s," % b(s["Infinite"]),
         "    Count     = %d," % s["Count"],
         "    MaxAtOnce = %d," % s["MaxAtOnce"],
-        "    Weapons   = %s,   -- only Servants and Grunts carry weapons" % b(s["Weapons"]),
+        "    Weapons   = %s,   -- each enemy only gets weapons it uses in the game" % b(s["Weapons"]),
         "    KeepBodies = %s,  -- dead enemies stay in the level" % b(s["KeepBodies"]),
+        '    MixMode   = "%s",  -- "percent" = use Mix, "exact" = use Exact' % s["MixMode"],
         "    -- share of each enemy type (turned into percentages). 0 = type off.",
         "    Mix = {"]
     lines += ["        %-12s = %d," % (t, s["Mix"][t]) for t in TYPES]
-    lines += ["    },", "    -- share of each weapon (turned into percentages). 0 = weapon off.", "    WeaponMix = {"]
+    lines += ["    },", "    -- exact number of REGULAR enemies of each type (stronger ones: AdvNum / MiniNum)."
+                       " With Infinite = how many fight at once, else = in total.", "    Exact = {"]
+    lines += ["        %-12s = %d," % (t, s["Exact"][t]) for t in TYPES]
+    lines += ["    },", "    -- stronger variants. Pct = % of that type (percent mode; the rest are regular), Num = their own number"
+                       " (exact mode)."]
+    for k in TIER_TABLES:
+        lines += ["    %s = {" % k] + ["        %-12s = %d," % (t, s[k][t]) for t in TIER_TYPES] + ["    },"]
+    lines += ["    -- share of each weapon (turned into percentages). 0 = weapon off.", "    WeaponMix = {"]
     lines += ["        %-12s = %d," % (w, s["WeaponMix"][w]) for w in WEAPONS]
     lines += ["    },", "}"]
     return "\n".join(lines) + "\n"
+
+
+def tier_error(s):
+    """what's wrong with the stronger-variant numbers ("" = fine)"""
+    is_exact = s["MixMode"] == "exact"
+    suffix, used = ("Num" if is_exact else "Pct"), 0
+    for t in TIER_TYPES:
+        adv, mini = s["Adv" + suffix][t], s["Mini" + suffix][t]
+        if not is_exact and adv + mini > 100:
+            return "%s: Adv %% + mini-boss %% can't be more than 100." % t
+        if is_exact or s["Mix"][t] > 0:
+            used += (adv > 0) + (mini > 0)
+    if used > MAX_TIERS:
+        return ("The game has room for %d stronger kinds at once (you chose %d). Set some Adv or mini-boss boxes to 0."
+                % (MAX_TIERS, used))
+    return ""
 
 
 def write_settings(s):
@@ -188,8 +230,13 @@ def main():
     weap = tk.BooleanVar()
     keep = tk.BooleanVar()
     mix = {t: tk.IntVar() for t in TYPES}
+    exact = {t: tk.IntVar() for t in TYPES}
+    mode = tk.StringVar(value="percent")      # "percent" (sliders) or "exact" (a number per type), 2026-12-17
     wmix = {w: tk.IntVar() for w in WEAPONS}
-    pct, wpct, wscales = {}, {}, {}
+    tiers = {(k, t): tk.IntVar() for k in TIER_TABLES for t in TIER_TYPES}
+    tier_spins = {}
+    reg_labels = {}      # percent mode: what is left over for regular ones ("65% regular")
+    pct, wpct, wscales, scales, spins = {}, {}, {}, {}, {}
 
     row = 0
     tk.Label(root, text="ENEMY COUNT", font=bold).grid(row=row, column=0, columnspan=3, sticky="w", padx=12, pady=(10, 2))
@@ -200,14 +247,17 @@ def main():
     tk.Label(f, text="  or exactly").pack(side="left")
     spin_count = tk.Spinbox(f, from_=1, to=999, width=5, textvariable=count)
     spin_count.pack(side="left", padx=4)
-    tk.Label(f, text="enemies (then the arena ends)").pack(side="left")
+    count_hint = tk.Label(f, text="enemies (then the arena ends)")
+    count_hint.pack(side="left")
 
     row += 1
     f = tk.Frame(root)
     f.grid(row=row, column=0, columnspan=3, sticky="w", padx=12, pady=(10, 2))
     tk.Label(f, text="FIGHTING AT ONCE", font=bold).pack(side="left")
-    tk.Spinbox(f, from_=1, to=99, width=4, textvariable=maxat).pack(side="left", padx=6)
-    tk.Label(f, text="enemies (at least 1)").pack(side="left")
+    spin_max = tk.Spinbox(f, from_=1, to=999, width=4, textvariable=maxat)
+    spin_max.pack(side="left", padx=6)
+    max_hint = tk.Label(f, text="enemies (at least 1)")
+    max_hint.pack(side="left")
 
     def add_bar(r, text, var, labels, name):
         tk.Label(root, text=text, width=14, anchor="w").grid(row=r, column=0, sticky="w", padx=(16, 0))
@@ -219,16 +269,38 @@ def main():
         return sc
 
     row += 1
-    tk.Label(root, text="ENEMY MIX", font=bold).grid(row=row, column=0, columnspan=3, sticky="w", padx=12, pady=(10, 2))
+    f = tk.Frame(root)
+    f.grid(row=row, column=0, columnspan=3, sticky="we", padx=12, pady=(10, 2))
+    tk.Label(f, text="ENEMY MIX", font=bold).pack(side="left")
+    btn_mode = tk.Button(f, text="Switch to exact numbers",
+                         command=lambda: mode.set("percent" if mode.get() == "exact" else "exact"))
+    btn_mode.pack(side="right")
+    lab_reg = tk.Label(f, text="", font=bold)     # "Regular" above the number boxes in exact mode
+    lab_reg.pack(side="left", padx=(28, 0))
+    lab_adv = tk.Label(root, text="Adv", font=bold, width=7)
+    lab_adv.grid(row=row, column=3, sticky="s")
+    lab_mini = tk.Label(root, text="Mini-boss", font=bold, width=11)
+    lab_mini.grid(row=row, column=4, sticky="s", padx=(0, 12))
     for t in TYPES:
         row += 1
-        add_bar(row, t, mix[t], pct, t)
+        scales[t] = add_bar(row, t, mix[t], pct, t)
+        spins[t] = tk.Spinbox(root, from_=0, to=999, width=5, textvariable=exact[t])
+        spins[t].grid(row=row, column=1, sticky="w")
+        spins[t].grid_remove()          # shown in exact mode instead of the slider
+        if t in TIER_TYPES:
+            reg_labels[t] = tk.Label(root, text="", fg="gray", width=12, anchor="w")
+            reg_labels[t].grid(row=row, column=5, padx=(0, 8))
+            for k in TIER_TABLES:       # the % pair and the number pair share the same cells, one pair is shown
+                sb = tk.Spinbox(root, from_=0, to=100 if k.endswith("Pct") else 999, increment=5 if k.endswith("Pct") else 1,
+                                width=5, textvariable=tiers[(k, t)])
+                sb.grid(row=row, column=3 if k.startswith("Adv") else 4)
+                tier_spins[(k, t)] = sb
 
     row += 1
     f = tk.Frame(root)
     f.grid(row=row, column=0, columnspan=3, sticky="w", padx=12, pady=(10, 2))
     tk.Label(f, text="WEAPONS", font=bold).pack(side="left")
-    tk.Checkbutton(f, text="On (only Servants and Grunts carry weapons)", variable=weap).pack(side="left", padx=8)
+    tk.Checkbutton(f, text="On (only enemies that use them in the game)", variable=weap).pack(side="left", padx=8)
     for w in WEAPONS:
         row += 1
         wscales[w] = add_bar(row, WEAPON_TEXT[w], wmix[w], wpct, w)
@@ -270,9 +342,60 @@ def main():
             labels[n].config(text=("%d%%" % round(100.0 * v / total)) if total > 0 else "0%",
                              fg="black" if (v > 0 and enabled) else "gray")
 
+    def type_sum(t):         # exact mode: regular + Adv + mini-boss of one type
+        n = safe_int(exact[t], 0, 999, 0)
+        if t in TIER_TYPES:
+            n += safe_int(tiers[("AdvNum", t)], 0, 999, 0) + safe_int(tiers[("MiniNum", t)], 0, 999, 0)
+        return n
+
+    def exact_sum():
+        return sum(type_sum(t) for t in TYPES)
+
     def update_labels(*_):
-        spin_count.config(state="disabled" if inf.get() else "normal")
-        update_pct(TYPES, mix, pct, True)
+        is_exact = mode.get() == "exact"
+        is_inf = inf.get()
+        total = exact_sum()
+        btn_mode.config(text="Switch to percentages" if is_exact else "Switch to exact numbers")
+        for t in TYPES:
+            if is_exact:
+                scales[t].grid_remove(); spins[t].grid()
+            else:
+                spins[t].grid_remove(); scales[t].grid()
+        lab_reg.config(text="Regular" if is_exact else "")
+        for t in TIER_TYPES:
+            left = 100 - safe_int(tiers[("AdvPct", t)], 0, 100, 0) - safe_int(tiers[("MiniPct", t)], 0, 100, 0)
+            show = not is_exact and left < 100 and mix[t].get() > 0
+            reg_labels[t].config(text="" if not show else ("over 100%" if left < 0 else "%d%% regular" % left))
+        lab_adv.config(text="Adv" if is_exact else "Adv %")
+        lab_mini.config(text="Mini-boss" if is_exact else "Mini-boss %")
+        for (k, _t), sb in tier_spins.items():
+            if k.endswith("Num") == is_exact:
+                sb.grid()
+            else:
+                sb.grid_remove()
+        # exact numbers decide "fighting at once" (infinite) or the enemy count (fixed): show their sum there
+        # never write the sum INTO the boxes (that overwrote the user's own values when Infinite was toggled, 2026-12-17):
+        # the derived box is hidden and its label shows the sum in its place
+        count_from_sum = is_exact and not is_inf
+        max_from_sum = is_exact and is_inf
+        spin_count.config(state="disabled" if is_inf else "normal")
+        for spin, hint, from_sum, normal_text in ((spin_count, count_hint, count_from_sum, "enemies (then the arena ends)"),
+                                                  (spin_max, max_hint, max_from_sum, "enemies (at least 1)")):
+            if from_sum:
+                spin.pack_forget()
+                hint.config(text="%d enemies (sum of the numbers below)" % total)
+            else:
+                if not spin.winfo_manager():
+                    spin.pack(side="left", padx=4 if spin is spin_count else 6, before=hint)
+                hint.config(text=normal_text)
+        if is_exact:
+            what = "at once" if is_inf else "in total"
+            for t in TYPES:
+                pct[t].config(text=what, width=8, fg="black" if type_sum(t) > 0 else "gray")
+        else:
+            for t in TYPES:
+                pct[t].config(width=5)
+            update_pct(TYPES, mix, pct, True)
         update_pct(WEAPONS, wmix, wpct, weap.get())
         for w in WEAPONS:
             wscales[w].config(state="normal" if weap.get() else "disabled")
@@ -286,24 +409,37 @@ def main():
         loading[0] = True
         inf.set(s["Infinite"])
         count.set(clamp(s["Count"], 1, 999))
-        maxat.set(clamp(s["MaxAtOnce"], 1, 99))
+        maxat.set(clamp(s["MaxAtOnce"], 1, 999))
         weap.set(s["Weapons"])
         keep.set(s["KeepBodies"])
+        mode.set(s.get("MixMode", "percent"))
         for t in TYPES:
             mix[t].set(clamp(s["Mix"][t], 0, 100))
+            exact[t].set(clamp(s["Exact"][t], 0, 999))
+        for (k, t), var in tiers.items():
+            var.set(clamp(s[k][t], 0, 100 if k.endswith("Pct") else 999))
         for w in WEAPONS:
             wmix[w].set(clamp(s["WeaponMix"][w], 0, 100))
         loading[0] = False
         update_labels()
 
     def apply():
-        if sum(mix[t].get() for t in TYPES) == 0:
+        total = exact_sum() if mode.get() == "exact" else sum(mix[t].get() for t in TYPES)
+        if total == 0:
             status.config(text="Set at least one enemy type above 0.", fg="red")
             local_error[0] = True
             return
-        s = {"Infinite": inf.get(), "Count": safe_int(count, 1, 999, 50), "MaxAtOnce": safe_int(maxat, 1, 99, 8),
-             "Weapons": weap.get(), "KeepBodies": keep.get(),
-             "Mix": {t: mix[t].get() for t in TYPES}, "WeaponMix": {w: wmix[w].get() for w in WEAPONS}}
+        s = {"Infinite": inf.get(), "Count": safe_int(count, 1, 999, 50), "MaxAtOnce": safe_int(maxat, 1, 999, 8),
+             "Weapons": weap.get(), "KeepBodies": keep.get(), "MixMode": mode.get(),
+             "Mix": {t: mix[t].get() for t in TYPES}, "Exact": {t: safe_int(exact[t], 0, 999, 0) for t in TYPES},
+             "WeaponMix": {w: wmix[w].get() for w in WEAPONS}}
+        for k in TIER_TABLES:
+            s[k] = {t: safe_int(tiers[(k, t)], 0, 100 if k.endswith("Pct") else 999, 0) for t in TIER_TYPES}
+        err = tier_error(s)
+        if err:
+            status.config(text=err, fg="red")
+            local_error[0] = True
+            return
         try:
             write_settings(s)
         except OSError as e:
@@ -311,6 +447,12 @@ def main():
             local_error[0] = True
             return
         local_error[0] = False
+        # show exactly what was saved (an emptied box was saved as its fallback value, but stayed blank on screen)
+        count.set(s["Count"]); maxat.set(s["MaxAtOnce"])
+        for t in TYPES:
+            exact[t].set(s["Exact"][t])
+        for (k, t), var in tiers.items():
+            var.set(s[k][t])
         dirty.config(text="")
         status.config(text="Saved - waiting for the mod (needs the game running)...", fg="dark orange")
 
@@ -364,7 +506,7 @@ def main():
                 status.config(text="Mod: no answer yet (start Sifu)", fg="gray")
         poll_job[0] = root.after(1000, poll_status)
 
-    for v in [inf, count, maxat, weap, keep] + list(mix.values()) + list(wmix.values()):
+    for v in [inf, count, maxat, weap, keep, mode] + list(mix.values()) + list(exact.values()) + list(tiers.values()) + list(wmix.values()):
         v.trace_add("write", changed) if hasattr(v, "trace_add") else v.trace("w", changed)
 
     set_ui(read_settings())

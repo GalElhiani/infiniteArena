@@ -25,18 +25,26 @@ ENEMIES = [
     ("BigGuy",       -1, 1),
     ("Bodyguard",     0, 0),
     ("Firedisciple",  0, 0),
-    ("SuperGrunt",    0, 0),    # 2026-12-04: Grunt that SPAWNS as the buffed "Last Man" (see SUPER_* below)
 ]
-# Super Grunt (user request 2026-12-04): the arena Grunt's scenario normally starts as a normal Grunt and switches to the buffed
-# "Last Man" (BP_Grunt_LastManDB_Arena: health 300 / structure 450 vs 220 / 330, miniboss moves) after a nearby takedown.
-# Our copy of that scenario STARTS in the Last Man phase. Waves count enemies per EAIArchetype and all Grunts share one, so the
-# Super Grunt borrows an unused boss slot (SUPER_SLOT) whose bank row spawns Grunt characters with the Super scenario.
-SUPER_SLOT = "Yang"                 # EAIArchetype value borrowed for the Super Grunt (11). If boss-only behaviour shows, try another
-SUPER_SCEN = "Grunt_Scenario_ArenaSuper"           # new scenario asset (same folder as the game's Grunt arena scenarios)
-SUPER_SCEN_PATH = "/Game/DB/AI/Archetypes/Grunt/_Arena/Generic/" + SUPER_SCEN
-SUPER_SRC_ROW = "H2_Club_Grunt"     # bank row whose characters the Super Grunt uses
+# Stronger variants (2026-12-19): "Adv" and "Mini" (mini-boss) tiers of the normal enemies = the game's own arena scenarios.
+# A wave counts enemies per EAIArchetype slot only, so each tier in use needs its own slot: the 5 boss slots 7-11 are free.
+# The pak's default gives the slots to the Mini tiers; the Lua mod re-assigns a slot by writing m_eAIArchetype of a tier's bank row.
+# The game REBUILDS the bank (CompositeDataTable) from its parent tables at load: a row that's only in the bank itself is dropped
+# (why the old Super Grunt never spawned). So the tier rows live in our own parent table TIER_BANK.
+TIER_SLOTS = ["Fajar", "Sean", "Kuroki", "Fengjie", "Yang"]     # EAIArchetype 7-11
+TIER_MASK_BITS = sum(1 << n for n in range(7, 12))              # added to every wave spawner's m_iArchetypesMask
+_ARCH = "/Game/DB/AI/Archetypes/%s/_Arena/Generic/%s"
+TIERS = [   # type, bank row whose characters are used, scenario folder, Adv scenario, mini-boss scenario (the game's own spelling)
+    ("Grunt",        "H2_Club_Grunt",  "Grunt",        "Grunt_Scenario_ArenaAdv",        "Grunt_Scenario_ArenaMiniboss"),
+    ("Flashkick",    "H2_Club_FK",     "FlashKick",    "FlashKick_Scenario_ArenaAdv",    "FlashKick_Scenario_ArenaMiniboss"),
+    ("BigGuy",       "H2_Club_BigGuy", "BigGuy",       "BigGuy_Scenario_ArenaAdv",       "BigGuy_Scenario_ArenaMiniboss"),
+    ("Bodyguard",    "H2_Fighter_BG",  "Bodyguard",    "Bodyguard_Scenario_ArenaAdv",    "Bodyguard_Scenario_ArenaMiniboss"),
+    ("Firedisciple", "H2_Fighter_FD",  "FireDisciple", "FireDisciple_Scenario_ArenaAdv", "FireDisciple_Scenario_ArenaMiniBoss"),
+]
+TIER_BANK = "Bank_CustomLevel_Tiers"
+BANK_DIR = "/Game/DB/Arena/ArchetypeBanks/TheDancefloor_Banks/"
 BANK_ORIG = "ArchetypeBank_TheDancefloor_CHAL04"
-BANK_NAME = "ArchetypeBank_TheDancefloor_CustomLevel"  # our own copy of the bank (same folder), + the Super Grunt row
+BANK_NAME = "ArchetypeBank_TheDancefloor_CustomLevel"  # our own copy of the bank (same folder), + our tier table as a 5th parent
 # Weapon pool given to every enemy type: (class, package path, number). The Lua mod sets the numbers to 0 for "weapons off".
 WEAPON_NUMBER = 50
 WEAPONS = [
@@ -140,13 +148,9 @@ for n in ("AIWeaponBucketDescription", "m_WeaponClass", "m_iWeaponNumber", "Obje
 # bucket templates for types this map's waves don't list (all six exist in CHAL04's bank)
 newb = []
 for typ, count, maxc in ENEMIES:
-    src_typ = "Grunt" if typ == "SuperGrunt" else typ
-    if src_typ not in btmpl:
+    if typ not in btmpl:
         raise SystemExit("enemy type %s is not in this map's waves (available: %s)" % (typ, ", ".join(btmpl)))
-    e = copy.deepcopy(btmpl[src_typ])
-    if typ == "SuperGrunt":
-        e[0]["Value"] = "EAIArchetype::" + SUPER_SLOT
-        if e[0]["Value"] not in ch["NameMap"]: ch["NameMap"].append(e[0]["Value"])
+    e = copy.deepcopy(btmpl[typ])
     bv = e[1]["Value"]
     prop(bv, "m_iNumberInBucket")["Value"] = count
     prop(bv, "m_iMaxInCombat")["Value"] = maxc
@@ -160,6 +164,14 @@ for typ, count, maxc in ENEMIES:
     fr = prop(bv, "m_iWeaponSpawnFrequency")["Value"]
     prop(fr, "LowerBound")["Value"][1]["Value"] = WEAPON_FREQUENCY[0]
     prop(fr, "UpperBound")["Value"][1]["Value"] = WEAPON_FREQUENCY[1]
+    newb.append(e)
+# one bucket per borrowed boss slot for the stronger variants: off (0) until the Lua mod switches it on
+for slot in TIER_SLOTS:
+    e = copy.deepcopy(next(x for x in newb if x[0]["Value"] == "EAIArchetype::Grunt"))
+    e[0]["Value"] = "EAIArchetype::" + slot
+    if e[0]["Value"] not in ch["NameMap"]: ch["NameMap"].append(e[0]["Value"])
+    prop(e[1]["Value"], "m_iNumberInBucket")["Value"] = 0
+    prop(e[1]["Value"], "m_iMaxInCombat")["Value"] = 0
     newb.append(e)
 prop(wv, "m_ArchetypesBuckets")["Value"] = newb
 rng = prop(wv, "m_iMinMaxInCombat")["Value"]
@@ -199,6 +211,14 @@ if not OPENING_FIGHT:
     originals = [i + 1 for i, e in enumerate(E) if lcls(e) == "BP_AIWaveSpawner_C"]
     for nm in ("CLSpawner", "m_fSpawnDelay", "FloatProperty"):
         if nm not in lay["NameMap"]: lay["NameMap"].append(nm)
+    # let every wave spawner accept the borrowed boss slots (no m_iArchetypesMask in the file = the class default 126)
+    mask_t = next(q for s in originals for q in E[s - 1]["Data"] if q["Name"] == "m_iArchetypesMask")
+    for s in originals:
+        m = [q for q in E[s - 1]["Data"] if q["Name"] == "m_iArchetypesMask"]
+        if not m:
+            m = [copy.deepcopy(mask_t)]; m[0]["Value"] = 126
+            E[s - 1]["Data"].insert(0, m[0])
+        m[0]["Value"] |= TIER_MASK_BITS
     made = 0
     for c in range(SPAWNER_COPIES):
         for s in originals:
@@ -277,49 +297,94 @@ if not OPENING_FIGHT:
         if x not in mm["NameMap"]: mm["NameMap"].append(x)
     save(mm, MAIN_MAP + "_custom.json")
     print("main map: added streaming entry %s -> %s (World now lists %d sublevels)" % (new["ObjectName"], CUSTOM_LAYOUT, n_stream + 1))
-# --- Super Grunt: own scenario (starts as the Last Man) + own bank copy with a row for it ---
-def walk_set(o, name, old, new):
+# --- stronger variants: our own parent table with the Adv / Mini rows + our copy of the bank that lists it as a parent ---
+def walk_set(o, name, value):
     n = 0
     if isinstance(o, dict):
-        if o.get("Name") == name and o.get("Value") == old: o["Value"] = new; n += 1
-        for v in o.values(): n += walk_set(v, name, old, new)
+        if o.get("Name") == name: o["Value"] = value; n += 1
+        else:
+            for v in o.values(): n += walk_set(v, name, value)
     elif isinstance(o, list):
-        for v in o: n += walk_set(v, name, old, new)
+        for v in o: n += walk_set(v, name, value)
     return n
-sc = json.loads(open(os.path.join(J, "Grunt_Scenario_ArenaAdv.json"), encoding="utf-8").read()
-                .replace("Grunt_Scenario_ArenaAdv", SUPER_SCEN))
-lm = next(-i - 1 for i, x in enumerate(sc["Imports"])
-          if x["ObjectName"] == "BP_Grunt_LastManDB_Arena_C" and x["ClassName"] == "BlueprintGeneratedClass")
-sd = sc["Exports"][0]["Data"]
-prop(sd, "m_rootPhase")["Value"] = lm
-n0 = prop(sd, "m_PhaseNodes")["Value"][0]["Value"]
-prop(n0, "m_PhaseArchetype")["Value"] = lm
-prop(n0, "m_WeakerPhaseArchetype")["Value"] = 0
-prop(n0, "m_StrongerPhaseArchetype")["Value"] = 0
-# already the Last Man: no takedown switch. (A plain [] breaks UAssetGUI's fromjson; copy the Last Man node's own empty list.)
-n1 = prop(sd, "m_PhaseNodes")["Value"][1]["Value"]
-n0[n0.index(prop(n0, "m_PhaseTransitions"))] = copy.deepcopy(prop(n1, "m_PhaseTransitions"))
-save(sc, SUPER_SCEN + ".json")
+def add_name(asset, *names):
+    for x in names:
+        if x not in asset["NameMap"]: asset["NameMap"].append(x)
+def add_import(asset, like, pkg_path, obj_name):
+    """copy the import `like` (and its package import) with a new package path / object name; returns the new import index"""
+    src = next(x for x in asset["Imports"] if x["ObjectName"] == like and x["ClassName"] != "Package")
+    pk = copy.deepcopy(asset["Imports"][-src["OuterIndex"] - 1]); pk["ObjectName"] = pkg_path
+    asset["Imports"].append(pk); pidx = -len(asset["Imports"])
+    ob = copy.deepcopy(src); ob["ObjectName"] = obj_name; ob["OuterIndex"] = pidx
+    asset["Imports"].append(ob); add_name(asset, pkg_path, obj_name)
+    return -len(asset["Imports"])
 
-bk = json.loads(open(os.path.join(J, "ArchetypeBank_CHAL04.json"), encoding="utf-8").read().replace(BANK_ORIG, BANK_NAME))
-bi = bk["Imports"]
-gi = next(i for i, x in enumerate(bi) if x["ObjectName"] == "Grunt_Scenario_ArenaBase" and x["ClassName"] == "AIPhaseScenario")
-pk = copy.deepcopy(bi[-bi[gi]["OuterIndex"] - 1]); pk["ObjectName"] = SUPER_SCEN_PATH
-bi.append(pk); pidx = -len(bi)
-sx = copy.deepcopy(bi[gi]); sx["ObjectName"] = SUPER_SCEN; sx["OuterIndex"] = pidx
-bi.append(sx); sidx = -len(bi)
-rows = bk["Exports"][0]["Table"]["Data"]
-row = copy.deepcopy(next(r for r in rows if r["Name"] == SUPER_SRC_ROW))
-row["Name"] = "CL_SuperGrunt"
-prop(row["Value"], "m_eAIArchetype")["Value"] = "EAIArchetype::" + SUPER_SLOT
-if walk_set(row, "m_PhaseScenarios", -gi - 1, sidx) == 0: raise SystemExit("Super Grunt: no scenario reference in the source row")
-rows.append(row)
-for x in (SUPER_SCEN_PATH, SUPER_SCEN, "CL_SuperGrunt", "EAIArchetype::" + SUPER_SLOT):
-    if x not in bk["NameMap"]: bk["NameMap"].append(x)
+bank_txt = open(os.path.join(J, "ArchetypeBank_CHAL04.json"), encoding="utf-8").read()
+tb = json.loads(bank_txt.replace(BANK_ORIG, TIER_BANK))
+for x in tb["Imports"]:                                 # a plain DataTable, not a composite
+    x["ObjectName"] = x["ObjectName"].replace("CompositeDataTable", "DataTable")
+    x["ClassName"] = x["ClassName"].replace("CompositeDataTable", "DataTable")
+add_name(tb, "DataTable", "Default__DataTable", "EAIArchetype::None", *["EAIArchetype::" + x for x in TIER_SLOTS])
+te = tb["Exports"][0]
+parents = [q["Value"] for q in prop(te["Data"], "ParentTables")["Value"]]
+te["Data"] = [q for q in te["Data"] if q["Name"] != "ParentTables"]
+src_rows = {r["Name"]: r for r in te["Table"]["Data"]}
+tier_rows = []
+for i, (typ, src_row, folder, adv, mini) in enumerate(TIERS):
+    for tier, scen, slot in (("Mini", mini, TIER_SLOTS[i]), ("Adv", adv, "None")):
+        have = [k for k, x in enumerate(tb["Imports"]) if x["ObjectName"] == scen and x["ClassName"] == "AIPhaseScenario"]
+        idx = -have[0] - 1 if have else add_import(tb, "Grunt_Scenario_ArenaBase", _ARCH % (folder, scen), scen)
+        row = copy.deepcopy(src_rows[src_row]); row["Name"] = "CL_%s_%s" % (typ, tier)
+        add_name(tb, row["Name"])
+        prop(row["Value"], "m_eAIArchetype")["Value"] = "EAIArchetype::" + slot
+        if walk_set(row, "m_PhaseScenarios", idx) == 0: raise SystemExit("no scenario reference in row " + src_row)
+        tier_rows.append(row)
+te["Table"]["Data"] = tier_rows
+te["SerializationBeforeSerializationDependencies"] = [d for d in te["SerializationBeforeSerializationDependencies"] if d not in parents]
+used = []
+for r in tier_rows:
+    for sp in prop(r["Value"], "m_SpawnParams")["Value"]:
+        for q in sp["Value"]:
+            if q["Name"] in ("m_SpawningClass", "m_PhaseScenarios") and q["Value"] < 0 and q["Value"] not in used: used.append(q["Value"])
+te["CreateBeforeSerializationDependencies"] = used
+save(tb, TIER_BANK + ".json")
+
+bk = json.loads(bank_txt.replace(BANK_ORIG, BANK_NAME))
+be = bk["Exports"][0]
+tidx = add_import(bk, "Bank_H2_Club", BANK_DIR + TIER_BANK, TIER_BANK)
+plist = prop(be["Data"], "ParentTables")["Value"]
+pe = copy.deepcopy(plist[0]); pe["Name"] = str(len(plist)); pe["Value"] = tidx
+plist.append(pe)
+be["SerializationBeforeSerializationDependencies"].append(tidx)
 save(bk, BANK_NAME + ".json")
 ch = json.loads(json.dumps(ch).replace(BANK_ORIG, BANK_NAME))
-print("super grunt: scenario %s (starts as Last Man), bank %s + row CL_SuperGrunt (slot %s)" % (SUPER_SCEN, BANK_NAME, SUPER_SLOT))
+print("tiers: %s with rows %s; bank %s has %d parent tables" % (TIER_BANK, [r["Name"] for r in tier_rows], BANK_NAME, len(plist)))
 
+# Keep the tier table loaded from the menu on: the game loads a fresh bank at every (re)start, rebuilt from its parent tables, and picks
+# its characters before Lua can edit it. So the challenge class (loaded in the menus and during runs) gets a variable that points
+# at our tier table; Lua edits the slots there, and every fresh bank copies them.
+def raw_import(asset, cls_pkg, cls_name, obj_name, outer):
+    x = copy.deepcopy(asset["Imports"][0])
+    x["ClassPackage"], x["ClassName"], x["ObjectName"], x["OuterIndex"] = cls_pkg, cls_name, obj_name, outer
+    asset["Imports"].append(x); add_name(asset, cls_pkg, cls_name, obj_name)
+    return -len(asset["Imports"])
+eng = [i for i, x in enumerate(ch["Imports"]) if x["ObjectName"] == "/Script/Engine" and x["ClassName"] == "Package"]
+eng = -eng[0] - 1 if eng else raw_import(ch, "/Script/CoreUObject", "Package", "/Script/Engine", 0)
+dt_cls = raw_import(ch, "/Script/CoreUObject", "Class", "DataTable", eng)
+t_pkg = raw_import(ch, "/Script/CoreUObject", "Package", BANK_DIR + TIER_BANK, 0)
+t_obj = raw_import(ch, "/Script/Engine", "DataTable", TIER_BANK, t_pkg)
+add_name(ch, "m_CLTierTable", "ObjectProperty")
+ce, de = ch["Exports"][0], ch["Exports"][1]
+if "ClassExport" not in ce["$type"] or not de["ObjectName"].startswith("Default__"): raise SystemExit("challenge exports not as expected")
+ce["LoadedProperties"].append({"$type": "UAssetAPI.FieldTypes.FObjectProperty, UAssetAPI", "PropertyClass": dt_cls, "ArrayDim": "TArray",
+    "ElementSize": 8, "PropertyFlags": "CPF_Edit, CPF_BlueprintVisible, CPF_DisableEditOnInstance", "RepIndex": 0, "RepNotifyFunc": "None",
+    "BlueprintReplicationCondition": "COND_None", "RawValue": None, "SerializedType": "ObjectProperty", "Name": "m_CLTierTable",
+    "Flags": "RF_Public", "MetaDataMap": None})
+ce["CreateBeforeSerializationDependencies"].append(dt_cls)
+de["Data"].append({"$type": "UAssetAPI.PropertyTypes.Objects.ObjectPropertyData, UAssetAPI", "Name": "m_CLTierTable", "ArrayIndex": 0,
+    "PropertyGuid": None, "IsZero": False, "PropertyTagFlags": "None", "PropertyTypeName": None, "PropertyTagExtensions": "NoExtension",
+    "Value": t_obj})
+de["CreateBeforeSerializationDependencies"].append(t_obj)
 save(ch, "CustomLevel_Wave.json")
 print("challenge json written (template %s): %s" % (TEMPLATE, ENEMIES))
 

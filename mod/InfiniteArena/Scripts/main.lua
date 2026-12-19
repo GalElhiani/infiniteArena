@@ -958,21 +958,36 @@ local clReqTime = nil                                  -- os.time() of the last 
 local CL_DEFAULT_TEXT = [[
 return {
     Infinite = true, Count = 50, MaxAtOnce = 8, Weapons = true, KeepBodies = false,
-    Mix = { Servant = 40, Grunt = 25, Flashkick = 15, BigGuy = 10, Bodyguard = 10, Firedisciple = 0, SuperGrunt = 0 },
+    Mix = { Servant = 40, Grunt = 25, Flashkick = 15, BigGuy = 10, Bodyguard = 10, Firedisciple = 0 },
     WeaponMix = { Bottle = 15, WoodenStick = 15, WoodBat = 15, BoStaff = 15, MetalBat = 15, Knife = 15, Machete = 10 },
 }
 ]]
 -- the settings window (opened by F6 / menu event) ships inside the mod folder: Mods/InfiniteArena/tools/customlevel.ps1
 -- (2026-12-05: was <user folder>/Desktop/SifuMod/tools, which broke for other install spots and OneDrive desktops)
 local CL_WINDOW = modDir:gsub("\\", "/") .. "/tools/customlevel.ps1"
--- [11] = Super Grunt (2026-12-04): the pak's wave bucket for EAIArchetype 11 (Yang's slot, borrowed) spawns Grunts that start as
--- the buffed "Last Man" (own scenario + bank row in the pak). Unarmed: the Last Man drops any weapon at the start.
-local CL_TYPES  = { [1] = "Servant", [2] = "Grunt", [3] = "Flashkick", [4] = "BigGuy", [5] = "Bodyguard", [6] = "Firedisciple",
-                    [11] = "SuperGrunt" }
-local CL_ORDER  = { "Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple", "SuperGrunt" }
+local CL_TYPES  = { [1] = "Servant", [2] = "Grunt", [3] = "Flashkick", [4] = "BigGuy", [5] = "Bodyguard", [6] = "Firedisciple" }
+local CL_ORDER  = { "Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple" }
+-- stronger variants: plan keys "<Type>_Adv" / "<Type>_Mini" (= row CL_<key> in the pak's tier table); key -> its type
+local CL_TIERS, CL_TIER_TYPE = {}, {}
+for _, t in ipairs(CL_ORDER) do
+    if t ~= "Servant" then
+        for _, tier in ipairs({ "Adv", "Mini" }) do
+            table.insert(CL_TIERS, t .. "_" .. tier); CL_TIER_TYPE[t .. "_" .. tier] = t
+        end
+    end
+end
+local CL_KEYS = {}      -- everything a plan can hold: the 6 types + their tiers
+for _, t in ipairs(CL_ORDER) do table.insert(CL_KEYS, t) end
+for _, t in ipairs(CL_TIERS) do table.insert(CL_KEYS, t) end
 local CL_WEAPON_NUMBER = 50     -- total weapons in the pool (split by WeaponMix); the pak's default per weapon
--- only these types may carry weapons (the user: Servant + Grunt; kick lady, big guy, bodyguard, disciples never do)
-local CL_ARMED  = { Servant = true, Grunt = true }
+-- which type may carry which weapon. From the game's own data (2026-12-17): every enemy-type/weapon pair used in the
+-- 121 arena challenges' waves. Flashkick, BigGuy and Bodyguard never carry one; Firedisciples only the bo staff;
+-- Servants never the knife or bo staff; Grunts never the bo staff.
+local CL_ARMED = {
+    Servant      = { Bottle = true, WoodenStick = true, WoodBat = true, MetalBat = true, Machete = true },
+    Grunt        = { Bottle = true, WoodenStick = true, WoodBat = true, MetalBat = true, Knife = true, Machete = true },
+    Firedisciple = { BoStaff = true },
+}
 -- weapon class name in the pak -> name in customlevel.lua
 local CL_WEAPONS = { BP_Throwable_Bottle_C = "Bottle", BP_Weapon_WoodenStick_C = "WoodenStick", BP_Weapon_WoodBat_C = "WoodBat",
                      BP_Weapon_BoStaff_C = "BoStaff", BP_Weapon_MetalBat_C = "MetalBat",
@@ -995,10 +1010,11 @@ local function clWeaponNumbers(s)
 end
 local clLastText, clLastAddr, clPending = nil, nil, true
 local clMatched, clUnknown = 0, nil     -- weapon-class check of the last apply
+local clArmedCount = 0                  -- weapon slots actually switched on in the last apply
 -- Global per-pool AI cap (GlobalAISettings.m_iArenaMaxAICharactersPerPool, 10 in the game). An arena pre-creates one pool of
 -- characters per enemy variant row of its archetype bank, so at most rows x cap enemies of a type can exist at once.
 -- Custom Level raises it as far as its settings need; any other challenge gets the original value back.
-local CL_BANK_ROWS = { Servant = 4, Grunt = 3, Flashkick = 2, BigGuy = 2, Bodyguard = 1, Firedisciple = 1, SuperGrunt = 1 }  -- ArchetypeBank_TheDancefloor_CustomLevel
+local CL_BANK_ROWS = { Servant = 4, Grunt = 3, Flashkick = 2, BigGuy = 2, Bodyguard = 1, Firedisciple = 1 }  -- ArchetypeBank_TheDancefloor_CustomLevel
 local CL_POOL_LIMIT = 60          -- never above this (memory: every pool is filled when the arena loads)
 local CL_KEEP_BODIES_POOL = 40    -- per-pool cap while "keep dead enemies" is on
 local clKeepBodies = false        -- from customlevel.lua KeepBodies
@@ -1059,29 +1075,67 @@ local function clWriteStatus(line)
 end
 
 -- Turn the settings into per-type (count, max at once).
+-- MixMode "percent" (default): Mix = shares. MixMode "exact" (2026-12-17): Exact = a number per type;
+-- with Infinite it's how many of that type fight at once (MaxAtOnce = their sum), with a fixed count it's how many of that
+-- type come in total (Count = their sum; at once per type = share of MaxAtOnce as in percent mode).
+-- Stronger variants (2026-12-19): percent mode: AdvPct / MiniPct = % of that type, the rest are regular. Exact mode: three independent
+-- numbers per type: Exact = regular ones, AdvNum, MiniNum (the user's choice: nothing to add up or contradict). The result has one entry per type (= its regulars) and per tier ("Grunt_Adv", "Grunt_Mini").
 local function clPlan(s)
+    local exact = (s.MixMode == "exact") and type(s.Exact) == "table"
+    local src = exact and s.Exact or s.Mix
     local mix, total = {}, 0
     for _, t in ipairs(CL_ORDER) do
-        local v = tonumber(s.Mix and s.Mix[t]) or 0
+        local v = math.floor(tonumber(src and src[t]) or 0)
         if v < 0 then v = 0 end
         mix[t] = v; total = total + v
     end
+    local function tierVal(name, t)
+        local tab = s[name]
+        return math.max(0, math.floor(tonumber(type(tab) == "table" and tab[t] or 0) or 0))
+    end
+    local clipped = nil
+    for _, t in ipairs(CL_ORDER) do
+        if t ~= "Servant" then
+            local mini = tierVal(exact and "MiniNum" or "MiniPct", t)
+            local adv = tierVal(exact and "AdvNum" or "AdvPct", t)
+            if exact then
+                mix[t .. "_Adv"] = adv; mix[t .. "_Mini"] = mini
+                total = total + adv + mini
+            else
+                if mix[t] > 0 and mini + adv > 100 then clipped = t end
+                mini = math.min(mini, 100); adv = math.min(adv, 100 - mini)
+                mix[t .. "_Adv"] = adv * mix[t]; mix[t .. "_Mini"] = mini * mix[t]
+                mix[t] = (100 - adv - mini) * mix[t]
+            end
+        elseif not exact then mix[t] = mix[t] * 100 end
+    end
+    if not exact then total = total * 100 end
     if total == 0 then mix.Servant = 1; total = 1 end
     local maxAt = math.max(1, math.floor(tonumber(s.MaxAtOnce) or 8))
     local infinite = s.Infinite ~= false
     local count = math.max(1, math.floor(tonumber(s.Count) or 50))
+    if exact then
+        if infinite then maxAt = total else count = total end
+    end
     local plan = {}
     -- max at once per type: share of maxAt, at least 1 for any active type
-    for _, t in ipairs(CL_ORDER) do
+    for _, t in ipairs(CL_KEYS) do
         local p = mix[t] / total
         plan[t] = { pct = p, max = (p > 0) and math.max(1, math.floor(p * maxAt + 0.5)) or 0, count = 0 }
+        if exact and infinite then plan[t].max = mix[t] end
     end
+    plan.clipped = clipped
     if infinite then
-        for _, t in ipairs(CL_ORDER) do plan[t].count = (plan[t].pct > 0) and -1 or 0 end
+        for _, t in ipairs(CL_KEYS) do plan[t].count = (plan[t].pct > 0) and -1 or 0 end
+    elseif exact then
+        for _, t in ipairs(CL_KEYS) do
+            plan[t].count = mix[t]
+            if mix[t] == 0 then plan[t].max = 0 end
+        end
     else
         -- exact total: largest-remainder split
         local used, rest = 0, {}
-        for _, t in ipairs(CL_ORDER) do
+        for _, t in ipairs(CL_KEYS) do
             local exact = plan[t].pct * count
             plan[t].count = math.floor(exact); used = used + plan[t].count
             table.insert(rest, { t = t, r = exact - math.floor(exact) })
@@ -1092,24 +1146,63 @@ local function clPlan(s)
             plan[rest[i].t].count = plan[rest[i].t].count + 1; used = used + 1
             i = i % #rest + 1
         end
-        for _, t in ipairs(CL_ORDER) do if plan[t].count == 0 then plan[t].max = 0 end end
+        for _, t in ipairs(CL_KEYS) do if plan[t].count == 0 then plan[t].max = 0 end end
     end
-    return plan, maxAt, infinite, count
+    return plan, maxAt, infinite, count, exact
+end
+
+-- Stronger variants (2026-12-19): "Adv" and "Mini" (mini-boss) tiers of every type except the Servant (the game has none for it).
+-- A wave counts enemies per slot (EAIArchetype) only, so each tier in use borrows one of the 5 boss slots 7-11 (= at most 5 tiers at
+-- once). The pak's table Bank_CustomLevel_Tiers has one row per tier (CL_<Type>_<Tier>); its m_eAIArchetype says which slot it fills.
+-- The game loads a fresh enemy bank at every (re)start, copied from its parent tables; that table is one of them and the pak keeps it
+-- loaded through the challenge (m_CLTierTable), also in the menus. So the slots must be written there BEFORE a run starts.
+local CL_TIER_TABLE = "/Game/DB/Arena/ArchetypeBanks/TheDancefloor_Banks/Bank_CustomLevel_Tiers.Bank_CustomLevel_Tiers"
+local clSlotKey = {}         -- slot (7-11) -> plan key of the tier that uses it
+local clBigGuySlots = 0      -- mask bits of the slots used by BigGuy tiers
+-- writes the slots into the tier table; returns false if the table isn't loaded (old pak)
+local function clWriteTierSlots()
+    local t = StaticFindObject(CL_TIER_TABLE)
+    if not (t and t:IsValid()) then return false end
+    local want = {}
+    for slot, key in pairs(clSlotKey) do want[key] = slot end
+    for _, key in ipairs(CL_TIERS) do
+        local r = t:FindRow("CL_" .. key)
+        local slot = want[key] or 0
+        if r and r.m_eAIArchetype ~= slot then r.m_eAIArchetype = slot end
+    end
+    return true
 end
 
 local function clApply(s)
     local cdo = StaticFindObject(CL_PATH)
     if not cdo or not cdo:IsValid() then return false, "Custom Level not loaded yet (pak mod missing?)" end
-    local plan, maxAt, infinite, count = clPlan(s)
+    local plan, maxAt, infinite, count, exact = clPlan(s)
     local wnums, anyWeapon = clWeaponNumbers(s)
     local weapons = (s.Weapons ~= false) and anyWeapon
     local wave = cdo.m_RefillDescription.m_Waves[1]
     local parts = {}
     clMatched, clUnknown = 0, nil
+    clArmedCount = 0
+    -- give every tier in use a boss slot (7-11), and tell the pak's tier table
+    clSlotKey, clBigGuySlots = {}, 0
+    local slotNext, tierDropped = 7, {}
+    for _, key in ipairs(CL_TIERS) do
+        if plan[key].max > 0 then
+            if slotNext <= 11 then
+                clSlotKey[slotNext] = key
+                if CL_TIER_TYPE[key] == "BigGuy" then clBigGuySlots = clBigGuySlots | (1 << slotNext) end
+                slotNext = slotNext + 1
+            else table.insert(tierDropped, key); plan[key].max = 0; plan[key].count = 0 end
+        end
+    end
+    local tiersOk = clWriteTierSlots()
     wave.m_ArchetypesBuckets:ForEach(function(k, v)
-        local name = CL_TYPES[k:get()]
+        local slot = k:get()
+        local key = CL_TYPES[slot] or clSlotKey[slot]       -- what this slot spawns
+        local name = key and (CL_TIER_TYPE[key] or key)     -- its enemy type (weapon rules)
         local b = v:get()
-        local pl = name and plan[name]
+        local pl = key and plan[key]
+        if not pl and slot >= 7 then pl = { count = 0, max = 0 } end    -- boss slot not in use: off
         if pl then
             b.m_iNumberInBucket = pl.count
             b.m_iMaxInCombat = pl.max
@@ -1119,20 +1212,22 @@ local function clApply(s)
                 if weapons and CL_ARMED[name] then
                     local wc = wb[i].m_WeaponClass
                     local wname = (wc and wc:IsValid()) and CL_WEAPONS[wc:GetFName():ToString()] or nil
-                    n = wname and wnums[wname] or 0
+                    n = (wname and CL_ARMED[name][wname]) and wnums[wname] or 0
+                    if n > 0 then clArmedCount = clArmedCount + 1 end
                     if wname then clMatched = clMatched + 1
                     else clUnknown = (wc and wc:IsValid()) and wc:GetFName():ToString() or "invalid class" end
                 end
                 wb[i].m_iWeaponNumber = n
             end
             if pl.count ~= 0 then
-                table.insert(parts, string.format("%s %s (max %d)", name, pl.count == -1 and "inf" or tostring(pl.count), pl.max))
+                table.insert(parts, string.format("%s %s (max %d)", (key:gsub("_", " ")), pl.count == -1 and "inf" or tostring(pl.count), pl.max))
             end
         end
     end)
     -- per-pool cap needed so every type can reach its own "max at once"
     local need = clPoolOrig or 10
-    for t, pl in pairs(plan) do
+    for _, t in ipairs(CL_KEYS) do
+        local pl = plan[t]
         if pl.max > 0 then need = math.max(need, math.ceil(pl.max / (CL_BANK_ROWS[t] or 1))) end
     end
     clKeepBodies = (s.KeepBodies == true)
@@ -1158,12 +1253,18 @@ local function clApply(s)
     if weapons then
         for _, w in ipairs(CL_WEAPON_ORDER) do if wnums[w] > 0 then table.insert(wparts, w .. " " .. wnums[w]) end end
     end
-    local summary = string.format("%s, %d at once (%d-%d): %s. Weapons (Servant/Grunt only): %s",
-        infinite and "INFINITE" or (count .. " enemies"), maxAt, lo, maxAt, table.concat(parts, ", "),
+    local summary = string.format("%s, %d at once (%d-%d): %s. Weapons (only on enemies that use them in the game): %s",
+        (infinite and "INFINITE" or (count .. " enemies")) .. (exact and " (exact numbers)" or ""), maxAt, lo, maxAt, table.concat(parts, ", "),
         weapons and table.concat(wparts, ", ") or "OFF")
     summary = summary .. ". Pool cap " .. tostring(cap or "?") .. (clKeepBodies and ". Dead enemies STAY" or "")
+    if next(clSlotKey) and not tiersOk then summary = summary .. "  WARNING: Adv / mini-bosses need the new pak (restart Sifu)" end
+    if #tierDropped > 0 then summary = summary .. "  WARNING: only 5 stronger kinds at once, left out: " .. table.concat(tierDropped, ", ") end
+    if plan.clipped then summary = summary .. "  WARNING: " .. plan.clipped .. ": Adv % + mini-boss % is more than 100" end
     if clUnknown then summary = summary .. "  WARNING: unknown weapon class " .. clUnknown end
     if weapons and clMatched == 0 then summary = summary .. "  WARNING: no weapon recognised" end
+    if weapons and clMatched > 0 and clArmedCount == 0 then
+        summary = summary .. "  NOTE: no chosen enemy type can use the chosen weapons (bo staff = Firedisciples only, knife = Grunts only)"
+    end
     return true, summary
 end
 
@@ -1640,3 +1741,41 @@ LoopInGameThreadWithDelay(1000, function()
     end)
     return false
 end)
+
+-- Stronger variants, part 2 (see clWriteTierSlots): keep the slots written (the game may reload the table), and at the start of each
+-- Custom Level run close the slots of BigGuy tiers on the spawn points where the game doesn't allow BigGuys (mask bit 4 missing).
+-- No object is kept between ticks.
+do
+    local dir, lastScen = nil, {}
+    LoopInGameThreadWithDelay(1000, function()
+        safe("tier slots", function()
+            if next(clSlotKey) then clWriteTierSlots() end
+            if not lastDirAddr or not clIsCustomRun() then return end
+            local newRun = dir ~= lastDirAddr
+            if newRun then dir, lastScen = lastDirAddr, {} end
+            local closed = 0
+            for _, sp in ipairs(FindAllOf("AIWaveSpawner") or {}) do
+                if sp:IsValid() and not sp:GetFullName():find("Default__", 1, true) then
+                    if newRun and clBigGuySlots ~= 0 then
+                        local m = sp.m_iArchetypesMask
+                        if m & (1 << 4) == 0 and m & clBigGuySlots ~= 0 then
+                            sp.m_iArchetypesMask = m & ~clBigGuySlots; closed = closed + 1
+                        end
+                    end
+                    -- TEMPORARY log: which tiers come out (remove once the feature is confirmed)
+                    local sc = sp.m_SpawnParams.m_PhaseScenarios
+                    local n = (sc and sc:IsValid()) and sc:GetFName():ToString() or "none"
+                    local a = sp:GetAddress()
+                    if n ~= lastScen[a] then
+                        lastScen[a] = n
+                        if n:find("Adv", 1, true) or n:lower():find("miniboss", 1, true) then
+                            log("[Tiers] sent out: " .. n .. " from " .. sp:GetFName():ToString())
+                        end
+                    end
+                end
+            end
+            if closed > 0 then log("[Tiers] BigGuy tiers kept off " .. closed .. " spawn points without BigGuys") end
+        end)
+        return false
+    end)
+end

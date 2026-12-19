@@ -16,10 +16,9 @@ M=stage/Sifu/Content/Maps/TU_3/H2_Arenas/DanceFloor/LD/Challenges; mkdir -p "$M"
 if [ -f json/Arena_TheDanceFloor_CustomLevel.json ]; then "$G" fromjson json/Arena_TheDanceFloor_CustomLevel.json "$M/Arena_TheDanceFloor_CustomLevel.umap" Sifu; fi
 if [ -f json/Arena_Dancefloor_Main_custom.json ]; then "$G" fromjson json/Arena_Dancefloor_Main_custom.json "stage/Sifu/Content/Maps/TU_3/H2_Arenas/DanceFloor/Arena_Dancefloor_Main.umap" Sifu; fi
 "$G" fromjson json/BP_ArenaSettings_custom.json "$S/BP_ArenaSettings.uasset" Sifu
-# Super Grunt (2026-12-04): own scenario (starts as the Last Man) + own bank copy with its row
-SG=stage/Sifu/Content/DB/AI/Archetypes/Grunt/_Arena/Generic; mkdir -p "$SG"
-"$G" fromjson json/Grunt_Scenario_ArenaSuper.json "$SG/Grunt_Scenario_ArenaSuper.uasset" Sifu
+# stronger variants: our tier table + our bank copy that lists it as a parent
 BK=stage/Sifu/Content/DB/Arena/ArchetypeBanks/TheDancefloor_Banks; mkdir -p "$BK"
+"$G" fromjson json/Bank_CustomLevel_Tiers.json "$BK/Bank_CustomLevel_Tiers.uasset" Sifu
 "$G" fromjson json/ArchetypeBank_TheDancefloor_CustomLevel.json "$BK/ArchetypeBank_TheDancefloor_CustomLevel.uasset" Sifu
 "$R" pack --version V11 --mount-point ../../../ stage out/CustomLevel_P.pak
 "$R" list out/CustomLevel_P.pak

@@ -26,6 +26,10 @@ Linux: see the notes at the end.
 8. Start Sifu → Arenas → first Dragon card → slot 1 = **Custom Level**. Press **F6** for the settings window
    (or run `Win64\ue4ss\Mods\InfiniteArena\tools\customlevel.bat`).
 
+### Updating from an older version
+Close Sifu, then replace **both** the `mod\InfiniteArena` folder (your `customlevel.lua` settings file can stay) and `CustomLevel_P.pak`.
+The Adv / mini-boss boxes (v1.3.0) don't work with an older pak. The `.sig` file stays the same.
+
 ### Check that it worked
 - After the game reaches the main menu, `Win64\ue4ss\UE4SS.log` contains the line `[InfiniteArena] Loaded.`
 - The files `dwmapi.dll`, `ue4ss\Mods\InfiniteArena\enabled.txt`, `Content\Paks\~mods\CustomLevel_P.pak` and
@@ -78,7 +82,7 @@ Or, without the window, write `Win64/ue4ss/Mods/InfiniteArena/customlevel.lua` b
    ```lua
    return {
        Infinite = true, Count = 50, MaxAtOnce = 8, Weapons = true, KeepBodies = false,
-       Mix = { Servant = 40, Grunt = 25, Flashkick = 15, BigGuy = 10, Bodyguard = 10, Firedisciple = 0, SuperGrunt = 0 },
+       Mix = { Servant = 40, Grunt = 25, Flashkick = 15, BigGuy = 10, Bodyguard = 10, Firedisciple = 0 },
        WeaponMix = { Bottle = 15, WoodenStick = 15, WoodBat = 15, BoStaff = 15, MetalBat = 15, Knife = 15, Machete = 10 },
    }
    ```

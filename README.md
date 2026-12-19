@@ -6,7 +6,7 @@ that adds a **fully customizable "Custom Level" mode** built on the game's own a
 > **New here?** This file = the **what and why** (goal, status, roadmap).
 > [`CLAUDE.md`](CLAUDE.md) = the **verified technical details** (paths, classes, the dev loop, what works and
 > what does NOT). Read both before changing anything, and don't re-research what CLAUDE.md marks as verified.
-> Last updated: 2026-11-27. **Current release: v1.2.0** (snapshots in `releases` folder: v1.0.0, v1.1.0, v1.2.0).
+> Last updated: 2026-12-19. **Current release: v1.3.0** (pak: GitHub Releases page; local snapshots in the `releases` folder).
 
 > ℹ️ **Currently ENABLED** (2026-11-27): the UE4SS Lua mod + the **Custom Level pak mod**. See "Turning the mod on and off" below.
 
@@ -86,8 +86,9 @@ In The Rain, challenge 1, round 3 never ends (100+ kills tested), **from the fir
 | Custom Level enemies keep spawning (endless) | ✅ works |
 | No opening fight in Custom Level | ✅ works (own layout copy + an entry in the main Dancefloor map) |
 | Settings window (`Mods\InfiniteArena\tools\customlevel.bat`, F6, or auto-open on the slot) with Apply | ✅ works, also during a run (used at the next start/restart) |
-| Enemy count (number or infinite), fighting at once (number), enemy mix (% sliders) | ✅ works |
-| Weapons on/off + weapon mix (incl. knife (kodachi) + machete), only Servants/Grunts armed | ✅ works |
+| Enemy count (number or infinite), fighting at once (number), enemy mix (% sliders or exact numbers) | ✅ works |
+| Stronger enemies: Adv + mini-boss versions of every type except the Servant (v1.3.0) | ✅ works (tested with exact numbers + Infinite; percentages and fixed counts with stronger enemies not tested in game yet) |
+| Weapons on/off + weapon mix (incl. knife (kodachi) + machete), each enemy type only gets the weapons it uses in the game | ✅ works |
 | Up to about 60 enemies in the fight (60 spawn points, staggered 0.75 s) | ✅ works. Above about 12, many wait idle (Sifu AI design, accepted) |
 | Keep dead enemies (bodies stay) | ✅ works (v1.2.0): the lying body copies (impostors) no longer fade out. No ghosts |
 | Choose the map (Phase 4) | 📝 planned, see roadmap |
@@ -121,9 +122,13 @@ on the Dancefloor and puts it in the Arenas menu.
 - ✅ Settings window `Mods\InfiniteArena\tools\customlevel.bat` (or F6 in game, or it auto-opens on the Custom Level slot), with Apply. It works during a run
   (used at the next start / restart).
 - ✅ Enemy count (number or infinite), fighting at once (number, 1+), enemy mix (slider per type, %).
-- ✅ Weapons on/off + weapon mix (bottle, wooden stick, wooden bat, bo staff, metal bat, knife (kodachi), machete). Only Servants and
-  Grunts carry weapons.
+- ✅ Weapons on/off + weapon mix (bottle, wooden stick, wooden bat, bo staff, metal bat, knife (kodachi), machete). Each enemy type only
+  gets the weapons it uses in the game (bo staff = Firedisciples only, knife = Grunts only; 2026-12-17).
 - ✅ Up to about 60 enemies in the fight (60 spawn points; the pool cap is raised automatically).
+- ✅ Enemy mix as percentages or exact numbers (a button switches), v1.3.0.
+- ✅ Stronger enemies, v1.3.0: per type (not the Servant) how many are regular, Adv and mini-boss. At most 5 stronger kinds at once.
+  Needs the v1.3.0 pak. The game's "Stronger enemies" modifier seems to move every enemy up one step (regular -> Adv -> mini-boss), so
+  with it on, Adv and mini-boss enemies come out the same. How it works: CLAUDE.md section 12b.
 - ✅ "Keep dead enemies" checkbox (bodies stay), v1.2.0. How it works: CLAUDE.md section 14.
 - Known, accepted: above about 12 enemies, many just wait (Sifu's AI only lets a few engage at once; even the "Unlimited threats"
   modifier only allows 3). About 8-12 looks normal. Making more of them engage = a possible later research item.

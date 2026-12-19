@@ -17,18 +17,27 @@ if (-not $created) { exit }
 $modDir     = $ModDir   # (PowerShell names ignore case: the same variable as the parameter above)
 $settings   = Join-Path $modDir "customlevel.lua"
 $statusFile = Join-Path $modDir "customlevel_status.txt"
-$types      = @("Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple", "SuperGrunt")   # SuperGrunt = spawns as the buffed "Last Man" Grunt (2026-12-04)
+$types      = @("Servant", "Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple")
+# stronger variants (2026-12-19): every type except the Servant has an Adv and a mini-boss version. Saved per mode:
+# AdvPct / MiniPct = % of that type, AdvNum / MiniNum = their own numbers, next to Exact = the regular ones. The mod can use 5 of them at once.
+$tierTypes  = @("Grunt", "Flashkick", "BigGuy", "Bodyguard", "Firedisciple")
+$tierTables = @("AdvPct", "MiniPct", "AdvNum", "MiniNum")
+$maxTiers   = 5
 $weaponList = @("Bottle", "WoodenStick", "WoodBat", "BoStaff", "MetalBat", "Knife", "Machete")
 $weaponText = @{ Bottle = "Bottle"; WoodenStick = "Wooden stick"; WoodBat = "Wooden bat"; BoStaff = "Bo staff"; MetalBat = "Metal bat"; Knife = "Knife (kodachi)"; Machete = "Machete" }
-$defaults   = @{ Infinite = $true; Count = 50; MaxAtOnce = 8; Weapons = $true; KeepBodies = $false;
-                 Mix = @{ Servant = 40; Grunt = 25; Flashkick = 15; BigGuy = 10; Bodyguard = 10; Firedisciple = 0; SuperGrunt = 0 };
+$defaults   = @{ Infinite = $true; Count = 50; MaxAtOnce = 8; Weapons = $true; KeepBodies = $false; MixMode = "percent";
+                 Mix = @{ Servant = 40; Grunt = 25; Flashkick = 15; BigGuy = 10; Bodyguard = 10; Firedisciple = 0 };
+                 Exact = @{ Servant = 4; Grunt = 2; Flashkick = 1; BigGuy = 1; Bodyguard = 0; Firedisciple = 0 };
                  WeaponMix = @{ Bottle = 15; WoodenStick = 15; WoodBat = 15; BoStaff = 15; MetalBat = 15; Knife = 15; Machete = 10 } }
+foreach ($k in $tierTables) { $defaults[$k] = @{}; foreach ($t in $tierTypes) { $defaults[$k][$t] = 0 } }
 
 # ---------- read current settings (simple patterns; the file is written by this window) ----------
 function Read-Settings {
-    $s = @{ Infinite = $defaults.Infinite; Count = $defaults.Count; MaxAtOnce = $defaults.MaxAtOnce; Weapons = $defaults.Weapons; KeepBodies = $defaults.KeepBodies; Mix = @{}; WeaponMix = @{} }
-    foreach ($t in $types) { $s.Mix[$t] = $defaults.Mix[$t] }
+    $s = @{ Infinite = $defaults.Infinite; Count = $defaults.Count; MaxAtOnce = $defaults.MaxAtOnce; Weapons = $defaults.Weapons; KeepBodies = $defaults.KeepBodies;
+            MixMode = $defaults.MixMode; Mix = @{}; Exact = @{}; WeaponMix = @{} }
+    foreach ($t in $types) { $s.Mix[$t] = $defaults.Mix[$t]; $s.Exact[$t] = $defaults.Exact[$t] }
     foreach ($w in $weaponList) { $s.WeaponMix[$w] = $defaults.WeaponMix[$w] }
+    foreach ($k in $tierTables) { $s[$k] = @{}; foreach ($t in $tierTypes) { $s[$k][$t] = 0 } }
     if (Test-Path $settings) {
         $txt = Get-Content $settings -Raw
         if ($txt -match '(?m)^\s*Infinite\s*=\s*(true|false)')  { $s.Infinite  = ($Matches[1] -eq 'true') }
@@ -36,7 +45,21 @@ function Read-Settings {
         if ($txt -match '(?m)^\s*MaxAtOnce\s*=\s*(\d+)')        { $s.MaxAtOnce = [int]$Matches[1] }
         if ($txt -match '(?m)^\s*Weapons\s*=\s*(true|false)')   { $s.Weapons   = ($Matches[1] -eq 'true') }
         if ($txt -match '(?m)^\s*KeepBodies\s*=\s*(true|false)') { $s.KeepBodies = ($Matches[1] -eq 'true') }
-        foreach ($t in $types)      { if ($txt -match "(?m)^\s*$t\s*=\s*(\d+)") { $s.Mix[$t] = [int]$Matches[1] } }
+        if ($txt -match '(?m)^\s*MixMode\s*=\s*"(percent|exact)"') { $s.MixMode = $Matches[1] }
+        # the type names appear in both Mix and Exact: read each table's own block
+        $mixTxt = $txt; $exactTxt = ""
+        if ($txt -match '(?ms)^\s*Mix\s*=\s*\{([^}]*)\}')   { $mixTxt = $Matches[1] }
+        if ($txt -match '(?ms)^\s*Exact\s*=\s*\{([^}]*)\}') { $exactTxt = $Matches[1] }
+        foreach ($t in $types) {
+            if ($mixTxt -match "(?m)^\s*$t\s*=\s*(\d+)")   { $s.Mix[$t] = [int]$Matches[1] }
+            if ($exactTxt -match "(?m)^\s*$t\s*=\s*(\d+)") { $s.Exact[$t] = [int]$Matches[1] }
+        }
+        foreach ($k in $tierTables) {
+            if ($txt -match "(?ms)^\s*$k\s*=\s*\{([^}]*)\}") {
+                $tierTxt = $Matches[1]
+                foreach ($t in $tierTypes) { if ($tierTxt -match "(?m)^\s*$t\s*=\s*(\d+)") { $s[$k][$t] = [int]$Matches[1] } }
+            }
+        }
         foreach ($w in $weaponList) { if ($txt -match "(?m)^\s*$w\s*=\s*(\d+)") { $s.WeaponMix[$w] = [int]$Matches[1] } }
     }
     return $s
@@ -45,7 +68,7 @@ function Read-Settings {
 # ---------- UI ----------
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Sifu - Custom Level settings"
-$form.Size = New-Object System.Drawing.Size(470, 920)
+$form.Size = New-Object System.Drawing.Size(710, 920)
 $form.FormBorderStyle = "FixedDialog"; $form.MaximizeBox = $false
 $form.StartPosition = "CenterScreen"
 $form.TopMost = $true            # stay above the game (borderless / windowed mode)
@@ -76,23 +99,53 @@ Add-Label "or exactly" 120 41 75 | Out-Null
 $numCount = New-Object System.Windows.Forms.NumericUpDown
 $numCount.Minimum = 1; $numCount.Maximum = 999; $numCount.Location = New-Object System.Drawing.Point(198, 38); $numCount.Size = New-Object System.Drawing.Size(70, 26)
 $form.Controls.Add($numCount)
-Add-Label "enemies (then the arena ends)" 275 41 180 | Out-Null
+$lblCountHint = Add-Label "enemies (then the arena ends)" 275 41 300
 
 Add-Label "FIGHTING AT ONCE" 15 80 160 $bold | Out-Null
 $numMax = New-Object System.Windows.Forms.NumericUpDown
-$numMax.Minimum = 1; $numMax.Maximum = 99; $numMax.Location = New-Object System.Drawing.Point(175, 78); $numMax.Size = New-Object System.Drawing.Size(70, 26)
+$numMax.Minimum = 1; $numMax.Maximum = 999; $numMax.Location = New-Object System.Drawing.Point(175, 78); $numMax.Size = New-Object System.Drawing.Size(70, 26)
 $form.Controls.Add($numMax)
-Add-Label "enemies (at least 1)" 252 80 180 | Out-Null
+$lblMaxHint = Add-Label "enemies (at least 1)" 252 80 200
 
-Add-Label "ENEMY MIX" 15 120 200 $bold | Out-Null
-$bars = @{}; $pctLabels = @{}
+Add-Label "ENEMY MIX" 15 120 100 $bold | Out-Null
+# switches the mix between % sliders and exact numbers per type (2026-12-17)
+$btnMode = New-Object System.Windows.Forms.Button
+$btnMode.Location = New-Object System.Drawing.Point(250, 115); $btnMode.Size = New-Object System.Drawing.Size(195, 27)
+$form.Controls.Add($btnMode)
+$script:mixMode = "percent"
+$bars = @{}; $pctLabels = @{}; $nums = @{}
+$lblReg  = Add-Label "Regular" 123 119 90 $bold
+$lblAdv  = Add-Label "Adv" 460 119 75 $bold
+$lblMini = Add-Label "Mini-boss" 537 119 90 $bold
+$regLabels = @{}      # percent mode: what is left over for regular ones ("65% regular")
+$tierBoxes = @{}      # "<table>|<type>" -> box; the % pair and the number pair sit on the same spot, one pair is shown
 $y = 145
-foreach ($t in $types) { $r = Add-Bar $t $y; $bars[$t] = $r[0]; $pctLabels[$t] = $r[1]; $y += 38 }
+foreach ($t in $types) {
+    $r = Add-Bar $t $y; $bars[$t] = $r[0]; $pctLabels[$t] = $r[1]
+    $n = New-Object System.Windows.Forms.NumericUpDown
+    $n.Minimum = 0; $n.Maximum = 999; $n.Location = New-Object System.Drawing.Point(125, ($y + 4)); $n.Size = New-Object System.Drawing.Size(70, 26)
+    $n.Visible = $false
+    $form.Controls.Add($n); $nums[$t] = $n
+    if ($tierTypes -contains $t) {
+        $regLabels[$t] = Add-Label "" 607 ($y + 6) 90
+        $regLabels[$t].ForeColor = [System.Drawing.Color]::Gray
+        foreach ($k in $tierTables) {
+            $b = New-Object System.Windows.Forms.NumericUpDown
+            $b.Minimum = 0
+            if ($k -like "*Pct") { $b.Maximum = 100; $b.Increment = 5 } else { $b.Maximum = 999 }
+            if ($k -like "Adv*") { $bx = 462 } else { $bx = 540 }
+            $b.Location = New-Object System.Drawing.Point($bx, ($y + 4)); $b.Size = New-Object System.Drawing.Size(60, 26)
+            $b.Visible = $k -like "*Pct"
+            $form.Controls.Add($b); $tierBoxes["$k|$t"] = $b
+        }
+    }
+    $y += 38
+}
 
 $y += 8
 Add-Label "WEAPONS" 15 $y 90 $bold | Out-Null
 $chkWeap = New-Object System.Windows.Forms.CheckBox
-$chkWeap.Text = "On (only Servants and Grunts carry weapons)"
+$chkWeap.Text = "On (only enemies that use them in the game)"
 $chkWeap.Location = New-Object System.Drawing.Point(110, ($y - 2)); $chkWeap.Size = New-Object System.Drawing.Size(340, 26)
 $form.Controls.Add($chkWeap)
 $y += 27
@@ -119,7 +172,7 @@ $lblDirty.ForeColor = [System.Drawing.Color]::DarkOrange
 $form.Controls.Add($lblDirty)
 $y += 42
 $lblStatus = New-Object System.Windows.Forms.Label
-$lblStatus.Location = New-Object System.Drawing.Point(20, $y); $lblStatus.Size = New-Object System.Drawing.Size(430, 60)
+$lblStatus.Location = New-Object System.Drawing.Point(20, $y); $lblStatus.Size = New-Object System.Drawing.Size(600, 60)
 $lblStatus.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
 $form.Controls.Add($lblStatus)
 
@@ -133,9 +186,60 @@ function Update-Pct($names, $barMap, $labelMap, $enabled) {
         $barMap[$n].Enabled = $enabled
     }
 }
+# exact mode: regular + Adv + mini-boss of one type
+function Get-TypeSum($t) {
+    $sum = [int]$nums[$t].Value
+    if ($tierTypes -contains $t) { $sum += [int]$tierBoxes["AdvNum|$t"].Value + [int]$tierBoxes["MiniNum|$t"].Value }
+    return $sum
+}
+function Get-ExactSum { $sum = 0; foreach ($t in $types) { $sum += (Get-TypeSum $t) }; return $sum }
 function Update-Labels {
-    $numCount.Enabled = -not $chkInf.Checked
-    Update-Pct $types $bars $pctLabels $true
+    $exact = ($script:mixMode -eq "exact")
+    $inf = $chkInf.Checked
+    $sum = Get-ExactSum
+    if ($exact) { $btnMode.Text = "Switch to percentages" } else { $btnMode.Text = "Switch to exact numbers" }
+    foreach ($t in $types) { $bars[$t].Visible = -not $exact; $nums[$t].Visible = $exact }
+    if ($exact) { $lblAdv.Text = "Adv"; $lblMini.Text = "Mini-boss" } else { $lblAdv.Text = "Adv %"; $lblMini.Text = "Mini-boss %" }
+    foreach ($k in $tierTables) { foreach ($t in $tierTypes) { $tierBoxes["$k|$t"].Visible = (($k -like "*Num") -eq $exact) } }
+    $lblReg.Visible = $exact
+    foreach ($t in $tierTypes) {
+        $left = 100 - [int]$tierBoxes["AdvPct|$t"].Value - [int]$tierBoxes["MiniPct|$t"].Value
+        $regLabels[$t].Visible = (-not $exact) -and ($left -lt 100) -and ($bars[$t].Value -gt 0)
+        if ($left -lt 0) { $regLabels[$t].Text = "over 100%" } else { $regLabels[$t].Text = "$left% regular" }
+    }
+    # exact numbers: the per-type numbers decide "fighting at once" (infinite) or the enemy count (fixed); show their sum there
+    # never write the sum INTO the boxes (that overwrote the user's own values when Infinite was toggled, 2026-12-17):
+    # the derived box is hidden and its label shows the sum in its place
+    $countFromSum = $exact -and (-not $inf)
+    $maxFromSum   = $exact -and $inf
+    $numCount.Enabled = -not $inf
+    $numCount.Visible = -not $countFromSum
+    $numMax.Visible   = -not $maxFromSum
+    if ($countFromSum) {
+        $lblCountHint.Location = New-Object System.Drawing.Point(200, 41); $lblCountHint.Size = New-Object System.Drawing.Size(255, 24)
+        $lblCountHint.Text = "$sum enemies (sum of the numbers below)"
+    } else {
+        $lblCountHint.Location = New-Object System.Drawing.Point(275, 41); $lblCountHint.Size = New-Object System.Drawing.Size(300, 24)
+        $lblCountHint.Text = "enemies (then the arena ends)"
+    }
+    if ($maxFromSum) {
+        $lblMaxHint.Location = New-Object System.Drawing.Point(177, 80); $lblMaxHint.Size = New-Object System.Drawing.Size(270, 24)
+        $lblMaxHint.Text = "$sum enemies (sum of the numbers below)"
+    } else {
+        $lblMaxHint.Location = New-Object System.Drawing.Point(252, 80); $lblMaxHint.Size = New-Object System.Drawing.Size(200, 24)
+        $lblMaxHint.Text = "enemies (at least 1)"
+    }
+    if ($exact) {
+        if ($inf) { $what = "at once" } else { $what = "in total" }
+        foreach ($t in $types) {
+            $pctLabels[$t].Location = New-Object System.Drawing.Point(205, ($nums[$t].Location.Y + 2))
+            $pctLabels[$t].Text = $what
+            if ((Get-TypeSum $t) -eq 0) { $pctLabels[$t].ForeColor = [System.Drawing.Color]::Gray } else { $pctLabels[$t].ForeColor = [System.Drawing.Color]::Black }
+        }
+    } else {
+        foreach ($t in $types) { $pctLabels[$t].Location = New-Object System.Drawing.Point(375, ($bars[$t].Location.Y + 6)) }
+        Update-Pct $types $bars $pctLabels $true
+    }
     Update-Pct $weaponList $wbars $wpctLabels $chkWeap.Checked
 }
 function Write-Settings {
@@ -147,12 +251,22 @@ function Write-Settings {
         "    Infinite  = $(& $b $chkInf.Checked),",
         "    Count     = $([int]$numCount.Value),",
         "    MaxAtOnce = $([int]$numMax.Value),",
-        "    Weapons   = $(& $b $chkWeap.Checked),   -- only Servants and Grunts carry weapons",
+        "    Weapons   = $(& $b $chkWeap.Checked),   -- each enemy only gets weapons it uses in the game",
         "    KeepBodies = $(& $b $chkKeep.Checked),  -- dead enemies stay in the level",
+        "    MixMode   = `"$($script:mixMode)`",  -- `"percent`" = use Mix, `"exact`" = use Exact",
         "    -- share of each enemy type (turned into percentages). 0 = type off.",
         "    Mix = {")
     foreach ($t in $types) { $lines += ("        {0,-12} = {1}," -f $t, $bars[$t].Value) }
-    $lines += @("    },", "    -- share of each weapon (turned into percentages). 0 = weapon off.", "    WeaponMix = {")
+    $lines += @("    },", "    -- exact number of REGULAR enemies of each type (stronger ones: AdvNum / MiniNum). With Infinite = how many fight at once, else = in total.", "    Exact = {")
+    foreach ($t in $types) { $lines += ("        {0,-12} = {1}," -f $t, [int]$nums[$t].Value) }
+    $lines += "    },"
+    $lines += "    -- stronger variants. Pct = % of that type (percent mode; the rest are regular), Num = their own number (exact mode)."
+    foreach ($k in $tierTables) {
+        $lines += "    $k = {"
+        foreach ($t in $tierTypes) { $lines += ("        {0,-12} = {1}," -f $t, [int]$tierBoxes["$k|$t"].Value) }
+        $lines += "    },"
+    }
+    $lines += @("    -- share of each weapon (turned into percentages). 0 = weapon off.", "    WeaponMix = {")
     foreach ($w in $weaponList) { $lines += ("        {0,-12} = {1}," -f $w, $wbars[$w].Value) }
     $lines += @("    },", "}")
     try {
@@ -163,8 +277,10 @@ function Write-Settings {
 function Set-Ui($s) {
     $script:loading = $true
     $chkInf.Checked = $s.Infinite; $numCount.Value = [Math]::Max(1, [Math]::Min(999, $s.Count))
-    $numMax.Value = [Math]::Max(1, [Math]::Min(99, $s.MaxAtOnce)); $chkWeap.Checked = $s.Weapons; $chkKeep.Checked = $s.KeepBodies
-    foreach ($t in $types)      { $bars[$t].Value  = [Math]::Max(0, [Math]::Min(100, $s.Mix[$t])) }
+    $numMax.Value = [Math]::Max(1, [Math]::Min(999, $s.MaxAtOnce)); $chkWeap.Checked = $s.Weapons; $chkKeep.Checked = $s.KeepBodies
+    $script:mixMode = $s.MixMode
+    foreach ($t in $types)      { $bars[$t].Value  = [Math]::Max(0, [Math]::Min(100, $s.Mix[$t])); $nums[$t].Value = [Math]::Max(0, [Math]::Min(999, $s.Exact[$t])) }
+    foreach ($k in $tierTables) { foreach ($t in $tierTypes) { $b = $tierBoxes["$k|$t"]; $b.Value = [Math]::Max(0, [Math]::Min($b.Maximum, $s[$k][$t])) } }
     foreach ($w in $weaponList) { $wbars[$w].Value = [Math]::Max(0, [Math]::Min(100, $s.WeaponMix[$w])) }
     $script:loading = $false
     Update-Labels
@@ -174,11 +290,44 @@ function Set-Ui($s) {
 $changed = { Update-Labels; if (-not $script:loading) { $lblDirty.Text = "unsaved changes - press Apply" } }
 $chkInf.Add_CheckedChanged($changed); $chkWeap.Add_CheckedChanged($changed); $chkKeep.Add_CheckedChanged($changed)
 $numCount.Add_ValueChanged($changed); $numMax.Add_ValueChanged($changed)
-foreach ($t in $types)      { $bars[$t].Add_ValueChanged($changed) }
+foreach ($t in $types)      { $bars[$t].Add_ValueChanged($changed); $nums[$t].Add_ValueChanged($changed) }
 foreach ($w in $weaponList) { $wbars[$w].Add_ValueChanged($changed) }
+foreach ($b in $tierBoxes.Values) { $b.Add_ValueChanged($changed) }
+# A number box emptied by the user stays blank on screen but keeps its OLD value (WinForms quirk), so the window showed
+# something other than what got saved (2026-12-17). Empty enemy-number box = 0; empty count / at-once box = its last value.
+function Fix-BlankBoxes {
+    foreach ($t in $types) {
+        if ($nums[$t].Text.Trim() -eq "") { $nums[$t].Value = 0; $nums[$t].Text = "0" }
+    }
+    foreach ($b in $tierBoxes.Values) { if ($b.Text.Trim() -eq "") { $b.Value = 0; $b.Text = "0" } }
+    foreach ($n in @($numCount, $numMax)) {
+        if ($n.Text.Trim() -eq "") { $n.Text = [string]$n.Value }
+    }
+}
+foreach ($n in @($numCount, $numMax) + @($types | ForEach-Object { $nums[$_] }) + @($tierBoxes.Values)) { $n.Add_Leave({ Fix-BlankBoxes }) }
+# what's wrong with the stronger-variant boxes ("" = fine)
+function Get-TierError {
+    $exact = ($script:mixMode -eq "exact"); $used = 0
+    if ($exact) { $suffix = "Num" } else { $suffix = "Pct" }
+    foreach ($t in $tierTypes) {
+        $adv = [int]$tierBoxes["Adv$suffix|$t"].Value; $mini = [int]$tierBoxes["Mini$suffix|$t"].Value
+        if (-not $exact -and ($adv + $mini) -gt 100) { return "${t}: Adv % + mini-boss % can't be more than 100." }
+        if ($exact -or $bars[$t].Value -gt 0) { if ($adv -gt 0) { $used++ }; if ($mini -gt 0) { $used++ } }
+    }
+    if ($used -gt $maxTiers) { return "The game has room for $maxTiers stronger kinds at once (you chose $used). Set some Adv or mini-boss boxes to 0." }
+    return ""
+}
+$btnMode.Add_Click({
+    if ($script:mixMode -eq "exact") { $script:mixMode = "percent" } else { $script:mixMode = "exact" }
+    & $changed
+})
 $btnApply.Add_Click({
-    $total = 0; foreach ($t in $types) { $total += $bars[$t].Value }
+    Fix-BlankBoxes
+    $total = 0
+    if ($script:mixMode -eq "exact") { $total = Get-ExactSum } else { foreach ($t in $types) { $total += $bars[$t].Value } }
     if ($total -eq 0) { $lblStatus.Text = "Set at least one enemy type above 0."; $lblStatus.ForeColor = [System.Drawing.Color]::Red; return }
+    $tierErr = Get-TierError
+    if ($tierErr) { $lblStatus.Text = $tierErr; $lblStatus.ForeColor = [System.Drawing.Color]::Red; return }
     if (Write-Settings) {
         $lblDirty.Text = ""
         $lblStatus.Text = "Saved - waiting for the mod (needs the game running)..."; $lblStatus.ForeColor = [System.Drawing.Color]::DarkOrange
