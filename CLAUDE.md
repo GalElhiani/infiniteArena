@@ -6,29 +6,32 @@ Last updated: 2026-12-19. **Start with section 0** (the briefing); the numbered 
 
 ---
 
-## 0. Agent briefing (READ FIRST, 2026-12-02)
+## 0. Agent briefing (READ FIRST, updated 2026-12-19)
 
 ### The project in one paragraph
 The user is building a Sifu mod (Epic build 6770, Unreal Engine 4.26.2) whose goal is a **fully customizable "Custom Level"
-arena**: choose the map, enemy count (number or infinite), which enemy types (% mix), how many fight at once, weapons, and more.
+arena**: choose the map, enemy count (number or infinite), which enemy types (% mix or exact numbers, regular / Adv / mini-boss), how many fight at once, weapons, and more.
 It has two parts:
 - a **pak mod** (`Sifu\Content\Paks\~mods\CustomLevel_P.pak` + `.sig`) that adds the Custom Level challenge to the Arenas menu
   (Dragon row, first card `Arena.Batch.16`, slot 1, on the Dancefloor map), built by `SifuMod\work\build.sh` / `build.py`;
-- a **UE4SS v4.0.0 Lua mod** (`ue4ss\Mods\InfiniteArena\Scripts\main.lua`, about 1,500 lines) that applies the settings live;
+- a **UE4SS v4.0.0 Lua mod** (`ue4ss\Mods\InfiniteArena\Scripts\main.lua`, about 1,800 lines) that applies the settings live;
 - plus an **external settings window** `Mods\InfiniteArena\tools\customlevel.ps1` (+ `customlevel.bat`; opens with F6 or when the
   Custom Level slot is highlighted) that writes `Mods\InfiniteArena\customlevel.lua`. **Since 2026-12-05 it ships INSIDE the mod
   folder** (repo: `mod\InfiniteArena\tools\`); main.lua finds it via `modDir`, so any install folder / OneDrive desktop works.
   `SifuMod\tools\customlevel.bat` is now only a dev shortcut to the installed Epic copy. Backups: `*.bak_windowpath`.
+  Linux has its own window, `customlevel_linux.py` (tkinter, same folder). **Change both windows together.**
 
 ### Releases (snapshots with restore steps in `SifuMod\releases\<version>\VERSION.txt`)
 - **v1.0.0**: Custom Level slot, endless/fixed waves, enemy mix, no opening fight.
 - **v1.1.0**: number box for "fighting at once", weapons only on Servants/Grunts, weapon mix incl. knife (kodachi) + machete,
   60 spawn points (up to about 60 enemies; above about 12 many stand idle = Sifu AI design, accepted).
+- **v1.2.0 (the user: "works perfectly")**: "Keep dead enemies" checkbox (section 14: impostor `ImpostorFadeTime` method).
+- **v1.2.1** (2026-12-05, first GitHub release; no local snapshot): settings window inside the mod folder, normal arenas left alone.
+  The Linux window came after it (first release with it: v1.3.0).
 - **v1.3.0 (current release, 2026-12-19; GitHub tag + release with the pak)**: weapons per enemy type, exact-numbers mode, Adv + mini-boss
   enemies (section 12b; new pak), Super Grunt removed. Scoring / medals are on hold until there's a finished product (the user).
-- **v1.2.0 ( "works perfectly")**: "Keep dead enemies" checkbox (section 14: impostor `ImpostorFadeTime` method).
 
-### Not released yet (live in main.lua since v1.2.0; backup from before: `SifuMod\main.lua.bak_v120plus`)
+### On hold: scoring (unfinished code that ships in main.lua; backup from before it: `SifuMod\main.lua.bak_v120plus`)
 - Phase 3d scoring work (section 15 + README Phase 3d):
   - ✅ the game's own HUD timer in Custom Level (objective `m_bUseChrono = true`, set when settings are applied)
   - run tracker `clRun` (time/kills/style) -> `status.txt` -> overlay line; built, never seen on screen
@@ -36,7 +39,7 @@ It has two parts:
   - XP-hook research (`StatsComponent:BPF_Add*XP` hooks: never called in arenas): can be removed
 - Medals/profiles: design discussed, waiting for the user's answers (README Phase 3d lists the questions).
 
-### Open problem as of 2026-12-02
+### Loading-screen problem of 2026-12-02 (loaded by itself; not reported again as of 2026-12-19)
 - The user tried to load "the slums" (probably the story level The Squats / `Maps/Hideout1`; there is no "slums" map name in the
   pak list) and it **stayed on the loading screen**. At that moment: Sifu responding, CPU nearly idle, the mod's heartbeat
   (status.txt) still updating, no errors, no `[InfiniteArena]` line since 20:13:25 (settings applied in the menu), no new crash
@@ -104,8 +107,8 @@ It has two parts:
 
 ### Where things are
 - Paths, tools, pak pipeline: sections 2 and 10. Custom Level settings/applier: section 11. Versions/spawners: section 12.
-- Current state + next steps: section 13. Keep dead enemies: section 14. Scoring/medals research: section 15.
-- Roadmap (README): Phase 3c Randomizer (small) -> Phase 3d Scoring + medals (in progress) -> Phase 4 Choose the map (a whole
+- Stronger enemies (Adv / mini-boss): section 12b. Current state + next steps: section 13. Keep dead enemies: section 14. Scoring/medals research: section 15.
+- Roadmap (README): Phase 3c Randomizer (small) -> Phase 3d Scoring + medals (on hold) -> Phase 4 Choose the map (a whole
   phase; first a second map, The Rain) -> Phase 5 Bosses -> Phase 6 real in-game UI.
 
 ---
@@ -152,7 +155,8 @@ It has two parts:
 ### Mod folder contents
 | File | Purpose |
 |---|---|
-| `Scripts\main.lua` | the mod (about 1,500 lines, one file) |
+| `Scripts\main.lua` | the mod (about 1,800 lines, one file) |
+| `tools\customlevel.ps1` / `.bat`, `tools\customlevel_linux.py` | the settings windows (Windows / Linux) |
 | `customlevel.lua` | Custom Level settings, written by the settings window |
 | `customlevel_status.txt` | the mod's answer to the window (APPLIED / WAITING / ERROR) |
 | `config.lua` | user settings (re-read live) |
@@ -161,7 +165,7 @@ It has two parts:
 | `status.txt` | written every second: heartbeat for the debug overlay |
 | `actors_dump.txt` | written by F7: all actors in the level by class |
 
-**Probe mod (temporary research, 2026-11-26):** `Mods\InfiniteArenaProbe\` (`Scripts\main.lua`, `enabled.txt`). It runs once per game
+**Probe mod (temporary research, 2026-11-26; switched off via `enabled.txt.off`, can be deleted):** `Mods\InfiniteArenaProbe\` (`Scripts\main.lua`, `enabled.txt`). It runs once per game
 start in the menus and writes `probe_results.txt`: the arena list from `ArenaSettings.m_ArenaBatches`, the timer flags, a menu title
 rename test on Rain CHAL01 (`m_Title`), and a `TMap:Add` enemy-type test (risky, runs last, undone afterwards). Delete the folder when done.
 
@@ -170,6 +174,12 @@ rename test on Rain CHAL01 (`m_Title`), and a `TMap:Add` enemy-type test (risky,
 |---|---|
 | `README.md` | goal, status, roadmap |
 | `CLAUDE.md` | this file |
+| `INSTALLATION_GUIDE.md` | player install + update steps (Windows, Linux) |
+| `RESEARCH.md` | how Sifu's arena menu and pak mods work |
+| `mod\InfiniteArena\` | the mod itself (copied into `ue4ss\Mods\`) |
+| `work\build.py` / `build.sh` | build the pak |
+| `releases\` | local snapshots per version (not in git) |
+| `convos.md` | resume commands for Claude Code sessions (not in git) |
 | `tools\overlay.bat` / `overlay_stop.bat` / `overlay.ps1` | external debug overlay (start / stop / the script) |
 
 ---
@@ -258,7 +268,7 @@ Notes:
    Fallback with a borrowed concrete class (`BP_Btn_Input_C`) also showed nothing.
 4. `HUD:ReceiveDrawHUD` + `DrawText`: the hook never fires.
 - The code for 1–4 is still in `main.lua` but inactive (`ShowMessages = false`; `OverlayMethod = "hud"`, whose hook never fires).
-- **Working substitute:** the external overlay (section 7). **Real fix to research:** a Blueprint widget mod (README Phase 5).
+- **Working substitute:** the external overlay (section 7). **Real fix to research:** a Blueprint widget mod (README Phase 6).
 
 ---
 
@@ -289,6 +299,8 @@ Notes:
 11. `tick()` every 500 ms (game thread): director gone -> left the arena (restore if `RestoreOnExit`, pre-apply);
     new director -> new run; find the objective; pause chrono; kill-target end; "restart" mode (dead code path in practice).
 12. Live config watcher (2 s), hotkeys (F7 actors dump, F8 status; 2 s debounce), heartbeat writer (1 s).
+13. Custom Level (most of the second half): `clPlan` (settings -> numbers per enemy kind), `clApply` (writes the wave), `clWriteTierSlots`
+    (stronger enemies), `clSetPoolCap`, `clOpenWindow` (F6 / menu), keep dead enemies, run tracker, tier loop (1 s, at the end).
 
 ### Config keys (`config.lua`)
 `Enabled`, `FreezeTimer`, `EnemyCount` ("infinite" or a number), `Arena` ("<Folder>/<Challenge>"), `Mode` ("longwave"),
@@ -422,13 +434,13 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
   write into `Default__CustomLevel_Wave_C`, wave 1:
   - per type: share = Mix/total. Max at once = round(share x MaxAtOnce), at least 1 if active.
   - count: infinite -> -1 for active types, 0 for inactive. Fixed -> largest-remainder split of Count.
-  - weapons: every `m_WeaponBuckets[i].m_iWeaponNumber` = 50 (on) / 0 (off).
+  - weapons: per weapon share and only the weapons that type uses (`CL_ARMED`, section 12); 0 = off.
   - wave `m_iMinMaxInCombat` = (MaxAtOnce-2 .. MaxAtOnce). Objective `m_iFinalWaveIndex` = 0.
   - result -> `customlevel_status.txt` (APPLIED / WAITING / ERROR) + UE4SS.log "Custom Level settings applied".
 - `adoptObjective` / `makeFinalWaveEndless` skip any objective inside `CustomLevel_Wave` (no 999999 final wave, no 9999 counts),
   so a fixed count ends the arena normally.
-- **Window:** `SifuMod\tools\customlevel.bat` -> `customlevel.ps1` (WinForms; sliders per type with live %, Infinite / count,
-  fighting at once 1-12, weapons). It auto-saves 0.4 s after a change and shows the mod's status line.
+- **Window (as of v1.3.0):** `Mods\InfiniteArena\tools\customlevel.ps1` (WinForms): percentages or exact numbers per type, Adv / Mini-boss
+  boxes, Infinite / count and fighting at once (1-999), weapon mix, keep dead enemies. Saves with **Apply** and shows the mod's status line.
 - Removed: the temporary F9 / AUTO test code (backup before removal: `SifuMod\main.lua.bak3`).
 - **Unverified assumptions to check in the first test:** count 0 + max 0 really disables a type; weapon number 0 really means
   "no weapons"; the meaning of `m_iWeaponSpawnFrequency`; writing the `FInt32Range` fields from Lua works.
@@ -535,7 +547,17 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
   - The wave spawners never set `m_eGlobalBehaviorAtSpawn` in any Dancefloor layout (the class default applies).
   - Open: make waiting enemies move/engage (attack-ticket data, positioning), scoped to the Custom Level.
 
-## 12b. Mini-bosses (started 2026-12-18)
+## 12b. Stronger enemies: Adv + mini-boss (started 2026-12-18, released in v1.3.0)
+**How it works now (summary; the rest of this section is the history):**
+- A tier = the game's own scenario for that type (`<Type>_Scenario_ArenaAdv` / `_ArenaMiniboss`; the Servant has none).
+- Waves only count enemies per `EAIArchetype` slot, so each tier in use borrows one of the 5 boss slots 7-11 = at most 5 at once.
+- Pak: our own table `Bank_CustomLevel_Tiers` is a parent of our arena bank, and all wave spawners accept slots 7-11. The challenge class
+  holds a reference to the table (`m_CLTierTable`), so it's loaded in the menus.
+- Lua writes the slots into that table BEFORE the run starts (`clWriteTierSlots`), and the numbers into the wave (`clApply`).
+- Open: percent mode and fixed counts with tiers, Adv Bodyguard / Firedisciple, weapons on tiers, and the BigGuys with the "Stronger
+  enemies" modifier off are not tested in game. The temporary `[Tiers] sent out:` log is still in main.lua.
+
+**History:**
 - User request: per enemy type, choose how many are mini-bosses (exact numbers AND percentage mode).
 - Game data: arena mini-boss scenarios exist for Grunt, Flashkick, BigGuy, Bodyguard, Firedisciple
   (`DB/AI/Archetypes/<Type>/_Arena/Generic/<Type>_Scenario_ArenaMiniboss` + `..._ArchetypeDB_ArenaMiniboss`). **Servant has none.**
@@ -548,7 +570,6 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
   Fix for mini-bosses: in build.py, give each spawner the slot bit of every type it already accepts.
 - Plan: slots Grunt->Fajar 7, Flashkick->Sean 8, BigGuy->Kuroki 9, Bodyguard->Fengjie 10, Firedisciple->Yang 11; bank rows =
   copies of the type's row with the ArenaMiniboss scenario; wave buckets per slot; Lua splits each type into regular + mini-boss.
-  Research loop `[MaskResearch]` at the end of main.lua (read-only): remove when done.
 - **The user now wants Adv AND Miniboss tiers** (10 combinations, only 5 slots), so the slot plan above is the fallback. Preferred: our
   **own spawner** (the mod spawns enemies itself; also the base for a fully custom arena later).
 - Variant picks (`[PickResearch]`, 57 Grunt spawns): a run used only 5 of the 19 Grunt bank entries, about evenly (11/11/12/11/12);
@@ -578,7 +599,7 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
 - Likely the "only 5 of 19 entries per run" rule: `UArenaSettings.m_iMaxNumberOfDifferentCharacterBP` (value not read yet).
 - Lua can read bank rows: `table:GetRowNames()`, `table:FindRow(name).m_eAIArchetype` (writing a different value works too).
   `DataTableFunctionLibrary:GetDataTableRowNames` returns nothing in this build.
-- **Settings (12-19, ✅ in game: exact mode, Infinite, 5 mini-boss Grunts and nothing else; 11:43: all 5 slots at once = Flashkick Adv, BigGuy Adv + Mini, Bodyguard Mini, Firedisciple Mini, one each per the log. The user: the two BigGuys seemed identical (both tiers use the same 3 character models; whether their stats/moves differ noticeably is not checked). Not tested in game: percent mode, fixed counts, Adv Bodyguard / Firedisciple):** Adv and Mini-boss boxes per type (not the Servant) in both
+- **Settings (12-19, ✅ in game: exact mode, Infinite, 5 mini-boss Grunts and nothing else; 11:43: all 5 slots at once = Flashkick Adv, BigGuy Adv + Mini, Bodyguard Mini, Firedisciple Mini, one each per the log. The user: the two BigGuys seemed identical (both tiers use the same 3 character models; explained below: the "Stronger enemies" modifier was on). Not tested in game: percent mode, fixed counts, Adv Bodyguard / Firedisciple):** Adv and Mini-boss boxes per type (not the Servant) in both
   windows. customlevel.lua: percent mode `AdvPct` / `MiniPct` = % of that type (the rest regular, shown as "65% regular"); exact mode =
   three independent numbers: `Exact` = REGULAR ones, `AdvNum`, `MiniNum` (the user chose this over "stronger ones out of a total": nothing
   to add up, no rewriting). The windows refuse more than 5 tiers at once. Lua: `clPlan` (keys `Grunt_Adv`...),
@@ -597,17 +618,17 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
 - The placed spawners carry their own tier: `m_SpawnParams.m_PhaseScenarios` (3 entries). `C4_P_1` is a Flashkick with
   `FlashKick_Scenario_ArenaAdv`, so the opening fight already contains an Adv enemy.
 - `LoadAsset` fails in this UE4SS build ("asset_registry was nullptr"): Adv / Miniboss scenarios must be loaded via the pak's bank.
-- Hotkeys: F10 belongs to the ConsoleEnabler mod (opens the console). The spawn test uses F5.
+- Hotkeys: F10 belongs to the ConsoleEnabler mod (opens the console). The mod uses F6 (window), F7 and F8; the F5 spawn test is removed.
 
-## 13. Status 2026-11-28 and next steps (READ THIS FIRST)
-- **v1.2.0 = current, approved by the user ("works perfectly")**. Snapshots: `releases\v1.0.0\`, `v1.1.0\`, `v1.2.0\`
-  (each with VERSION.txt + restore steps). v1.2.0 = v1.1.0 + the working "Keep dead enemies" checkbox (Lua + window only, same pak).
-  Keep as is: 60 spawners + 0.75 s stagger, idle extras accepted.
-- **In progress: Phase 3d Scoring + medals** (README + section 15). Since v1.2.0, main.lua has: the run tracker (global `clRun`, 1 s),
-  the status.txt run fields, the objective `m_bUseChrono = true` (✅ the game's HUD timer shows), and XP-hook research (no calls,
-  can be removed). Not released yet; backup from before it: `SifuMod\main.lua.bak_v120plus`.
-  Next session: (1) ask the user which challenge shows the style score in the HUD and copy its setup; (2) get their medal/profile
-  answers (README Phase 3d); (3) the overlay showed a purple shape on their screen: it's closed now, so fix that before reusing it.
+## 13. Status 2026-12-19 and next steps (READ THIS FIRST)
+- **v1.3.0 = current** (GitHub tag + release with the pak; local snapshot `releases\v1.3.0\`). What's in it: section 0. The public repo is
+  https://github.com/GalElhiani/infiniteArena; a release = commit + tag + GitHub release with `CustomLevel_P.pak` attached (never the `.sig`).
+- Keep as is: 60 spawners + 0.75 s stagger, idle extras accepted.
+- **Not tested in game yet:** the open points at the top of section 12b.
+- **Next, the user picks:** Phase 3c Randomizer (small) or Phase 4 Choose the map (big).
+- **On hold (the user): Phase 3d Scoring + medals** until there's a finished product (README + section 15). When it resumes: (1) ask which
+  challenge shows the style score in the HUD and copy its setup; (2) get the medal/profile answers (README Phase 3d); (3) fix the
+  overlay's purple shape before using it again.
 - Keep dead enemies = the impostor fade-time method (section 14, v15). The old `m_bCanUnspawnCharacter` method is still in main.lua,
   switched off (`CL_KEEP_MODE = "impostor"`). Never switch it back on: it CAUSES the ghosts.
 - Leftover research code in main.lua (harmless; can be removed in a cleanup): the `[Engage]` and `[Corpses]` logs at load, the

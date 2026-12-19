@@ -78,6 +78,9 @@ or `<library>/steamapps/common/Sifu` on an extra Steam library drive. No admin r
   `BPModLoaderMod : 0` in `Win64/ue4ss/Mods/mods.txt`.
 - If the game crashes at startup after installing UE4SS: set `GuiConsoleEnabled = 0` in `UE4SS-settings.ini`.
 
+**Stronger enemies (v1.3.0):** the Adv / Mini-boss boxes set how many of a type are stronger versions (not for the Servant, at most 5 stronger
+kinds at once). "Switch to exact numbers" changes the enemy mix from percentages to numbers.
+
 Or, without the window, write `Win64/ue4ss/Mods/InfiniteArena/customlevel.lua` by hand (the mod re-reads it every 2 s), for example:
    ```lua
    return {

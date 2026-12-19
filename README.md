@@ -8,7 +8,7 @@ that adds a **fully customizable "Custom Level" mode** built on the game's own a
 > what does NOT). Read both before changing anything, and don't re-research what CLAUDE.md marks as verified.
 > Last updated: 2026-12-19. **Current release: v1.3.0** (pak: GitHub Releases page; local snapshots in the `releases` folder).
 
-> ℹ️ **Currently ENABLED** (2026-11-27): the UE4SS Lua mod + the **Custom Level pak mod**. See "Turning the mod on and off" below.
+> ℹ️ **Currently ENABLED** (2026-12-19): the UE4SS Lua mod + the **Custom Level pak mod**. See "Turning the mod on and off" below.
 
 ---
 
@@ -62,7 +62,8 @@ Three verified facts drive the design:
 2. **The round ends when the objective reaches its final wave index.** The mod raises it so the round never ends.
 3. Some waves are **"placed" fights** with no enemy-type list (enemies from fixed spawn points). Only waves WITH a list can be customized.
 
-Current behaviour: the last wave with an enemy-type list gets 9999 enemies per type, so the round refills endlessly.
+**Custom Level** (the pak's own challenge) gets its wave data from the settings window. The older way, for a normal arena named in
+`config.lua` (`Arena`, empty by default): its last wave with an enemy-type list gets 9999 enemies per type, so the round refills endlessly.
 In The Rain, challenge 1, round 3 never ends (100+ kills tested), **from the first run**.
 
 ---
@@ -91,9 +92,10 @@ In The Rain, challenge 1, round 3 never ends (100+ kills tested), **from the fir
 | Weapons on/off + weapon mix (incl. knife (kodachi) + machete), each enemy type only gets the weapons it uses in the game | ✅ works |
 | Up to about 60 enemies in the fight (60 spawn points, staggered 0.75 s) | ✅ works. Above about 12, many wait idle (Sifu AI design, accepted) |
 | Keep dead enemies (bodies stay) | ✅ works (v1.2.0): the lying body copies (impostors) no longer fade out. No ghosts |
+| Settings window on Linux (`customlevel_linux.py`, Steam / Proton) | ✅ included since December 2026 (setup: INSTALLATION_GUIDE.md); the v1.3.0 version isn't tested in game on Linux yet |
 | Choose the map (Phase 4) | 📝 planned, see roadmap |
 | Randomizer checkbox (Phase 3c) | 📝 planned, see roadmap |
-| Scoring: style points + survival time + kills (Phase 3d) | 🔨 in progress: game's own HUD timer ✅ (`m_bUseChrono`), overlay time + kills built (untested on screen), style score still 0 |
+| Scoring: style points + survival time + kills (Phase 3d) | ⏸️ on hold until there's a finished product. So far: game's own HUD timer ✅ (`m_bUseChrono`), overlay time + kills built (untested on screen), style score still 0 |
 | Bosses | ❌ not researched |
 | Real in-game UI (Blueprint widget mod) | 🔬 to research |
 
@@ -105,7 +107,7 @@ In The Rain, challenge 1, round 3 never ends (100+ kills tested), **from the fir
 Auto-reload on save, live config watching, persistent originals. See CLAUDE.md section 4.
 
 ### ✅ Phase 0b: Feedback. Done as an external debug overlay.
-In-game options failed (UE4SS quirks on Sifu). The external overlay shows the mod's heartbeat. The real in-game UI is Phase 5.
+In-game options failed (UE4SS quirks on Sifu). The external overlay shows the mod's heartbeat. The real in-game UI is Phase 6.
 
 ### ✅ Phase 1: Edit before the run starts. Done.
 `config.lua`: `Arena = "H3_TheRain/TheRain_CHAL01_Wave"`. The mod finds that challenge in the menus and edits it.
@@ -118,7 +120,7 @@ on the Dancefloor and puts it in the Arenas menu.
   The Red Room card (the last Dragon card) stays untouched, because the user likes it.
 - ✅ Endless enemies (built on CHAL04A, which despite its name is a real wave layout), and no opening fight (own layout copy).
 
-### ✅ Phase 3: Customization. Done (v1.0.0 -> v1.1.0).
+### ✅ Phase 3: Customization. Done (v1.0.0 -> v1.3.0).
 - ✅ Settings window `Mods\InfiniteArena\tools\customlevel.bat` (or F6 in game, or it auto-opens on the Custom Level slot), with Apply. It works during a run
   (used at the next start / restart).
 - ✅ Enemy count (number or infinite), fighting at once (number, 1+), enemy mix (slider per type, %).
@@ -144,7 +146,7 @@ enemy-mix sliders.
   Live mid-run variety would need a different trick (to research).
 - **Done when:** with the box ticked, two runs in a row clearly bring different enemy types, and unticking returns to the slider mix.
 
-### ▶ Phase 3d: Scoring + medals *(in progress, user's design 2026-11-28)*
+### ⏸️ Phase 3d: Scoring + medals *(ON HOLD until there's a finished product; user's design 2026-11-28)*
 Three numbers shown side by side (option A, no combined total): **Style points**, **Survival time**, **Kills**.
 - **Style points** = the XP the game itself gives for fighting well (hits, perfect links, guard breaks, dodges, parries, avoids,
   absorbs, killing blows, per-enemy bonus: `UCharacterProgressionDB` / `UStatsDB`), counted from the run's start. Same feel as the
@@ -201,6 +203,8 @@ Steps:
   fixed-count waves.
 
 ### Phase 5: Bosses *(research first, may be infeasible)*
+- Since v1.3.0, the stronger enemies borrow the boss slots 7–11, so bosses and stronger enemies share those 5 slots. The mod's own
+  enemy table (CLAUDE.md section 12b) could hold boss characters too (untested).
 - Bosses are archetypes 7–11 but are likely scripted characters (phases, cutscenes, own levels).
 - Check the archetype banks, `AAISpawner` (`BPF_SetSpawningClass`, `m_SpawningClass`, `UAIPhaseScenario`), and whether boss assets load in other levels.
 - **Done when:** a clear yes/no with evidence. If yes, a `Bosses = { "Fajar" }` option.
@@ -212,7 +216,7 @@ Steps:
   - Sifu's `.sig` file may mean the game rejects unsigned paks.
   - Needs the Unreal Editor (a multi-gigabyte download; ask the user first).
 - First UI goal: a small green "InfiniteArena Active" in-game. Then: a **real, separate "Custom Level" tile** in the
-  arena menu, with its own settings screen (map, enemies, max at once), replacing the Phase 3b workaround.
+  arena menu, with its own settings screen (map, enemies, max at once), replacing the external settings window.
 - Verify the timer freeze on a timed arena. Difficulty ramp. In-game hotkeys to change settings live.
 
 ---

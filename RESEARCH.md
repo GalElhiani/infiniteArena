@@ -40,6 +40,8 @@ Sources: our UE4SS class dump (`Win64\ue4ss\CXXHeaderDump\`), the game's pak fil
   `BPF_GetSpawnedAI`), or falls back to `BeginDeferredActorSpawnFromClass` + `FinishSpawningActor`. Archetypes via
   `StaticFindObject(path)`. Enemies are found with `FindAllOf("FightingCharacter")` (`m_AIComponent.m_Spawner` contains "WaveSpawner").
 - It reads UObject return values (`BPF_GetSpawnedAI`), which come back INVALID for us. **UE4SS v4.0.0 may be the cause** (an unconfirmed theory).
+- **Our own tests (2026-12-19): the repurposed-spawner way did NOT spawn anything for us** on UE4SS v4.0.0 (CLAUDE.md section 12b). What works:
+  adding enemies to the wave through our own parent table in the pak.
 - A Nexus enemy-spawner mod (264) spawns **bosses with their arena archetypes** (multiple phases), so bosses in arenas are possible.
 
 ## 4. What this means for our goals
@@ -48,7 +50,8 @@ Sources: our UE4SS class dump (`Win64\ue4ss\CXXHeaderDump\`), the game's pak fil
 | Own "Custom Level" card in the Arenas row | **Pak data mod**: edit `BP_ArenaSettings` (add a batch) + `BP_BatchUI_Settings` (picture) + add a new challenge asset. Lua appending at runtime is fragile (menu caches, widget count). |
 | Custom wave (types, counts, max at once) | Our Lua edits of challenge data (proven) or a challenge asset in the pak. |
 | Endless / fixed count / no timer | Lua (proven for endless). |
-| Bosses | Spawn via `AISpawner` like TailCoop / mod 264. |
+| Stronger enemies (Adv / mini-boss) | Done in v1.3.0: own enemy table in the pak + boss slots 7-11 (CLAUDE.md section 12b). |
+| Bosses | Try the same table (untested). Spawning via `AISpawner` like TailCoop / mod 264 failed in our tests. |
 | Live testing | Lua stays the dev loop. Pak changes need a game restart. |
 
 ## 5. Open questions (answers 2026-11-26)
@@ -56,4 +59,5 @@ Sources: our UE4SS class dump (`Win64\ue4ss\CXXHeaderDump\`), the game's pak fil
 - Does a `~mods` pak with a copied `.sig` load on the Epic build 6770? **Yes** (verified in-game).
 - Can the menu show a new card? **No**: 24 card widgets x 5 slots are fixed in the menu design. A mod must replace a slot.
 - Would UE4SS v3.0.1 fix the invalid-return-value problem? Still untested.
-- Dancefloor challenges are all capture-point / kill-target ones. Its CHAL01 has a native infinite wave "INF" (counts -1).
+- Dancefloor challenges are mostly capture-point / kill-target ones; CHAL04A, CHAL06 and CHAL07 are real wave challenges (Custom Level is
+  built on CHAL04A). Its CHAL01 has a native infinite wave "INF" (counts -1).
