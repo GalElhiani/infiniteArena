@@ -1234,7 +1234,11 @@ local function clApply(s)
     if clKeepBodies then need = math.max(need, CL_KEEP_BODIES_POOL) end   -- kept bodies never return to the pool
     need = math.min(need, CL_POOL_LIMIT)
     local cap = clSetPoolCap(need, "Custom Level settings")
-    local lo = math.max(1, maxAt - 2)
+    -- the game only sends new enemies once fewer than the minimum are left, so minimum = maximum keeps the fight full
+    -- (2026-12-24: it was maxAt - 2, so 5 at once dropped to 3). Never more than the types' own maximums add up to.
+    local sumMax = 0
+    for _, t in ipairs(CL_KEYS) do sumMax = sumMax + plan[t].max end
+    local lo = math.max(1, math.min(maxAt, sumMax))
     wave.m_iMinMaxInCombat.LowerBound.Value = lo
     wave.m_iMinMaxInCombat.UpperBound.Value = maxAt
     -- the wave objective must end after wave 0 (a fixed count then ends the arena normally)

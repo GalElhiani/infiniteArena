@@ -2,11 +2,11 @@
 
 Read [`README.md`](README.md) for the goal and roadmap. This file is the **verified technical state**:
 paths, how things work, what was tested, and what does NOT work (so nobody repeats it).
-Last updated: 2026-12-19. **Start with section 0** (the briefing); the numbered sections below are the detailed history.
+Last updated: 2026-12-24. **Start with section 0** (the briefing); the numbered sections below are the detailed history.
 
 ---
 
-## 0. Agent briefing (READ FIRST, updated 2026-12-19)
+## 0. Agent briefing (READ FIRST, updated 2026-12-24)
 
 ### The project in one paragraph
 The user is building a Sifu mod (Epic build 6770, Unreal Engine 4.26.2) whose goal is a **fully customizable "Custom Level"
@@ -28,7 +28,10 @@ It has two parts:
 - **v1.2.0 (the user: "works perfectly")**: "Keep dead enemies" checkbox (section 14: impostor `ImpostorFadeTime` method).
 - **v1.2.1** (2026-12-05, first GitHub release; no local snapshot): settings window inside the mod folder, normal arenas left alone.
   The Linux window came after it (first release with it: v1.3.0).
-- **v1.3.0 (current release, 2026-12-19; GitHub tag + release with the pak)**: weapons per enemy type, exact-numbers mode, Adv + mini-boss
+- **v1.3.1 (current release, 2026-12-24; Lua only, same pak as v1.3.0)**: the fight stays full. `clApply` wrote `m_iMinMaxInCombat` =
+  (at once - 2 .. at once), and the game only sends new enemies once fewer than the MINIMUM are left, so 5 at once dropped to 3.
+  Now minimum = maximum (the user confirmed it in game; the game's own waves use equal values too, e.g. 10..10).
+- **v1.3.0 (2026-12-19; GitHub tag + release with the pak)**: weapons per enemy type, exact-numbers mode, Adv + mini-boss
   enemies (section 12b; new pak), Super Grunt removed. Scoring / medals are on hold until there's a finished product (the user).
 
 ### On hold: scoring (unfinished code that ships in main.lua; backup from before it: `SifuMod\main.lua.bak_v120plus`)
@@ -73,6 +76,8 @@ It has two parts:
   watcher in main.lua says the same.) Backup from before fix 1: `SifuMod\main.lua.bak_threadfix`.
 - **Result:** no Sifu crash in Windows Error Reporting from 2026-12-03 evening to 2026-12-17 (checked; this includes a 400 s,
   66-kill Custom Level run on 12-17). The fix looks effective.
+- 2026-12-15 00:15: one Unreal crash report (`UE4CC-Windows-33C0...`), while Sifu was CLOSING (Wwise audio shutdown, `~FAkBankManager`);
+  no UE4SS in the call stack, so probably not the mod. No crash during play since the fix (checked 2026-12-24).
 
 ### The user's working rules (always follow)
 - **Only ADD files; never modify or delete original game files**, so the mod can be removed cleanly. Pak overrides inside `~mods`
@@ -435,7 +440,7 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
   - per type: share = Mix/total. Max at once = round(share x MaxAtOnce), at least 1 if active.
   - count: infinite -> -1 for active types, 0 for inactive. Fixed -> largest-remainder split of Count.
   - weapons: per weapon share and only the weapons that type uses (`CL_ARMED`, section 12); 0 = off.
-  - wave `m_iMinMaxInCombat` = (MaxAtOnce-2 .. MaxAtOnce). Objective `m_iFinalWaveIndex` = 0.
+  - wave `m_iMinMaxInCombat` = (MaxAtOnce .. MaxAtOnce) since v1.3.1 (the minimum is capped by the sum of the types' own maximums; it was MaxAtOnce-2). Objective `m_iFinalWaveIndex` = 0.
   - result -> `customlevel_status.txt` (APPLIED / WAITING / ERROR) + UE4SS.log "Custom Level settings applied".
 - `adoptObjective` / `makeFinalWaveEndless` skip any objective inside `CustomLevel_Wave` (no 999999 final wave, no 9999 counts),
   so a fixed count ends the arena normally.
@@ -620,8 +625,8 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
 - `LoadAsset` fails in this UE4SS build ("asset_registry was nullptr"): Adv / Miniboss scenarios must be loaded via the pak's bank.
 - Hotkeys: F10 belongs to the ConsoleEnabler mod (opens the console). The mod uses F6 (window), F7 and F8; the F5 spawn test is removed.
 
-## 13. Status 2026-12-19 and next steps (READ THIS FIRST)
-- **v1.3.0 = current** (GitHub tag + release with the pak; local snapshot `releases\v1.3.0\`). What's in it: section 0. The public repo is
+## 13. Status 2026-12-24 and next steps (READ THIS FIRST)
+- **v1.3.1 = current** (GitHub tag + release with the pak; local snapshot `releases\v1.3.1\`). What's in it: section 0. The public repo is
   https://github.com/GalElhiani/infiniteArena; a release = commit + tag + GitHub release with `CustomLevel_P.pak` attached (never the `.sig`).
 - Keep as is: 60 spawners + 0.75 s stagger, idle extras accepted.
 - **Not tested in game yet:** the open points at the top of section 12b.

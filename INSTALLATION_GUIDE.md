@@ -28,6 +28,7 @@ Linux: see the notes at the end.
 
 ### Updating from an older version
 Close Sifu, then replace **both** the `mod\InfiniteArena` folder (your `customlevel.lua` settings file can stay) and `CustomLevel_P.pak`.
+From v1.3.0 to v1.3.1 the pak is unchanged: only the `mod\InfiniteArena` folder needs replacing.
 The Adv / mini-boss boxes (v1.3.0) don't work with an older pak. The `.sig` file stays the same.
 
 ### Check that it worked

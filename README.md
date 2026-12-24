@@ -6,7 +6,7 @@ that adds a **fully customizable "Custom Level" mode** built on the game's own a
 > **New here?** This file = the **what and why** (goal, status, roadmap).
 > [`CLAUDE.md`](CLAUDE.md) = the **verified technical details** (paths, classes, the dev loop, what works and
 > what does NOT). Read both before changing anything, and don't re-research what CLAUDE.md marks as verified.
-> Last updated: 2026-12-19. **Current release: v1.3.0** (pak: GitHub Releases page; local snapshots in the `releases` folder).
+> Last updated: 2026-12-24. **Current release: v1.3.1** (pak: GitHub Releases page; local snapshots in the `releases` folder).
 
 > ℹ️ **Currently ENABLED** (2026-12-19): the UE4SS Lua mod + the **Custom Level pak mod**. See "Turning the mod on and off" below.
 
@@ -89,6 +89,7 @@ In The Rain, challenge 1, round 3 never ends (100+ kills tested), **from the fir
 | Settings window (`Mods\InfiniteArena\tools\customlevel.bat`, F6, or auto-open on the slot) with Apply | ✅ works, also during a run (used at the next start/restart) |
 | Enemy count (number or infinite), fighting at once (number), enemy mix (% sliders or exact numbers) | ✅ works |
 | Stronger enemies: Adv + mini-boss versions of every type except the Servant (v1.3.0) | ✅ works (tested with exact numbers + Infinite; percentages and fixed counts with stronger enemies not tested in game yet) |
+| The fight stays full: a beaten enemy is replaced right away (v1.3.1; before, new ones only came when fewer than "at once" minus 2 were left) | ✅ works |
 | Weapons on/off + weapon mix (incl. knife (kodachi) + machete), each enemy type only gets the weapons it uses in the game | ✅ works |
 | Up to about 60 enemies in the fight (60 spawn points, staggered 0.75 s) | ✅ works. Above about 12, many wait idle (Sifu AI design, accepted) |
 | Keep dead enemies (bodies stay) | ✅ works (v1.2.0): the lying body copies (impostors) no longer fade out. No ghosts |
