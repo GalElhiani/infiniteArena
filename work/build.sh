@@ -7,19 +7,31 @@ export DOTNET_ROLL_FORWARD=Major            # UAssetGUI is built for .NET 8; thi
 G=../tools/uassetgui/UAssetGUI.exe
 R=../tools/repak/bin/repak.exe
 P="/c/Program Files/Epic Games/Sifu/Sifu/Content/Paks"
-S=stage/Sifu/Content/Blueprints/Arena
 
 python build.py
-rm -rf stage out; mkdir -p "$S/Challenges/Custom" out
-"$G" fromjson json/CustomLevel_Wave.json        "$S/Challenges/Custom/CustomLevel_Wave.uasset" Sifu
-M=stage/Sifu/Content/Maps/TU_3/H2_Arenas/DanceFloor/LD/Challenges; mkdir -p "$M"  # CUSTOMLAYOUT
-if [ -f json/Arena_TheDanceFloor_CustomLevel.json ]; then "$G" fromjson json/Arena_TheDanceFloor_CustomLevel.json "$M/Arena_TheDanceFloor_CustomLevel.umap" Sifu; fi
-if [ -f json/Arena_Dancefloor_Main_custom.json ]; then "$G" fromjson json/Arena_Dancefloor_Main_custom.json "stage/Sifu/Content/Maps/TU_3/H2_Arenas/DanceFloor/Arena_Dancefloor_Main.umap" Sifu; fi
-"$G" fromjson json/BP_ArenaSettings_custom.json "$S/BP_ArenaSettings.uasset" Sifu
-# stronger variants: our tier table + our bank copy that lists it as a parent
-BK=stage/Sifu/Content/DB/Arena/ArchetypeBanks/TheDancefloor_Banks; mkdir -p "$BK"
-"$G" fromjson json/Bank_CustomLevel_Tiers.json "$BK/Bank_CustomLevel_Tiers.uasset" Sifu
-"$G" fromjson json/ArchetypeBank_TheDancefloor_CustomLevel.json "$BK/ArchetypeBank_TheDancefloor_CustomLevel.uasset" Sifu
+rm -rf stage out; mkdir -p out
+C=stage/Sifu/Content
+# json file (in json/) -> file in the pak
+cat > stage_list.tmp <<'EOL'
+CustomLevel_Wave                             Blueprints/Arena/Challenges/Custom/CustomLevel_Wave.uasset
+CustomLevel_Rain                             Blueprints/Arena/Challenges/Custom/CustomLevel_Rain.uasset
+BP_ArenaSettings_custom                      Blueprints/Arena/BP_ArenaSettings.uasset
+Bank_CustomLevel_Tiers                       DB/Arena/ArchetypeBanks/TheDancefloor_Banks/Bank_CustomLevel_Tiers.uasset
+ArchetypeBank_TheDancefloor_CustomLevel      DB/Arena/ArchetypeBanks/TheDancefloor_Banks/ArchetypeBank_TheDancefloor_CustomLevel.uasset
+ArchetypeBank_TheRain_CustomLevel            DB/Arena/ArchetypeBanks/TheRain_Banks/ArchetypeBank_TheRain_CustomLevel.uasset
+Arena_TheDanceFloor_CustomLevel              Maps/TU_3/H2_Arenas/DanceFloor/LD/Challenges/Arena_TheDanceFloor_CustomLevel.umap
+Arena_Dancefloor_Main_custom                 Maps/TU_3/H2_Arenas/DanceFloor/Arena_Dancefloor_Main.umap
+Arena_TheRain_CustomLevel                    Maps/TU_3/H3_Arenas/TheRain/LD/Challenges/Arena_TheRain_CustomLevel.umap
+Arena_TheRain_main_custom                    Maps/TU_3/H3_Arenas/TheRain/Arena_TheRain_main.umap
+EOL
+while read -r js file; do mkdir -p "$C/$(dirname "$file")"; done < stage_list.tmp
+# three at a time
+xargs -P 3 -n 2 sh -c '"$0" fromjson "json/$2.json" "$1/$3" Sifu' "$G" "$C" < stage_list.tmp
+# UAssetGUI fails without an error code: stop if one of the files wasn't written
+ok=1
+while read -r js file; do [ -s "$C/$file" ] || { echo "NOT CONVERTED: $file"; ok=0; }; done < stage_list.tmp
+rm -f stage_list.tmp
+[ "$ok" = 1 ] || { echo "BUILD FAILED"; exit 1; }
 "$R" pack --version V11 --mount-point ../../../ stage out/CustomLevel_P.pak
 "$R" list out/CustomLevel_P.pak
 

@@ -6,9 +6,9 @@ that adds a **fully customizable "Custom Level" mode** built on the game's own a
 > **New here?** This file = the **what and why** (goal, status, roadmap).
 > [`CLAUDE.md`](CLAUDE.md) = the **verified technical details** (paths, classes, the dev loop, what works and
 > what does NOT). Read both before changing anything, and don't re-research what CLAUDE.md marks as verified.
-> Last updated: 2026-12-24. **Current release: v1.3.1** (pak: GitHub Releases page; local snapshots in the `releases` folder).
+> Last updated: 2026-12-25. **Current release: v1.4.0** (pak: GitHub Releases page; local snapshots in the `releases` folder).
 
-> ℹ️ **Currently ENABLED** (2026-12-19): the UE4SS Lua mod + the **Custom Level pak mod**. See "Turning the mod on and off" below.
+> ℹ️ **Currently ENABLED** (2026-12-25): the UE4SS Lua mod + the **Custom Level pak mod**. See "Turning the mod on and off" below.
 
 ---
 
@@ -93,11 +93,11 @@ In The Rain, challenge 1, round 3 never ends (100+ kills tested), **from the fir
 | Weapons on/off + weapon mix (incl. knife (kodachi) + machete), each enemy type only gets the weapons it uses in the game | ✅ works |
 | Up to about 60 enemies in the fight (60 spawn points, staggered 0.75 s) | ✅ works. Above about 12, many wait idle (Sifu AI design, accepted) |
 | Keep dead enemies (bodies stay) | ✅ works (v1.2.0): the lying body copies (impostors) no longer fade out. No ghosts |
-| Settings window on Linux (`customlevel_linux.py`, Steam / Proton) | ✅ included since December 2026 (setup: INSTALLATION_GUIDE.md); the v1.3.0 version isn't tested in game on Linux yet |
-| Choose the map (Phase 4) | 📝 planned, see roadmap |
+| Settings window on Linux (`customlevel_linux.py`, Steam / Proton) | ✅ included since December 2026 (setup: INSTALLATION_GUIDE.md); the versions since v1.3.0 (stronger enemies, bosses, map choice) aren't tested in game on Linux yet |
+| Choose the map in the settings window: the Club or The Rain (v1.4.0). Only the one Custom Level slot changes | ✅ works |
 | Randomizer checkbox (Phase 3c) | 📝 planned, see roadmap |
 | Scoring: style points + survival time + kills (Phase 3d) | ⏸️ on hold until there's a finished product. So far: game's own HUD timer ✅ (`m_bUseChrono`), overlay time + kills built (untested on screen), style score still 0 |
-| Bosses | ❌ not researched |
+| Bosses (v1.4.0): Fajar, Sean, Kuroki, Jinfeng, Yang, a number of each, full 2-phase fight or one phase, alone or with the regular enemies | ✅ works with one full Yang and with all 5 full bosses at once. Not tested in game yet: one phase, several of the same boss, "Join in", Infinite with bosses |
 | Real in-game UI (Blueprint widget mod) | 🔬 to research |
 
 ---
@@ -175,40 +175,19 @@ Three numbers shown side by side (option A, no combined total): **Style points**
   - Open questions for the user: fixed presets?; what earns an infinite medal (time / kills / style)?; tiers (Sifu's 3 + golden
     star, or bronze/silver/gold)?; which profiles (name, count, at once, mix)?
 
-### Phase 4: Choose the map *(a whole phase: each map repeats most of the v1.0.0 Dancefloor work)*
-Custom Level is tied to one map because it's built from one specific challenge, which carries the map's whole package: map + layout
-(spawn points, wave director, player start), the enemy bank (which enemy models load), and our fixes (layout copy with no opening
-fight, 60 spawn points, an extra entry in the main map's layout list). **Each map needs the same package**, built from one of ITS
-own real wave challenges.
+### ✅ Phase 4: Choose the map. First version done (v1.4.0): the Club + The Rain.
+One Custom Level slot in the Arenas menu; the **MAP** list in the settings window decides which map it opens (the user's choice; the
+other slots of the card stay the game's own). How it works and how to add a map: CLAUDE.md section 17.
+- Every map in the pak has its own package, built from one of its own wave challenges: layout copy without the placed opening fight, extra
+  spawn points, enemy bank, an entry in the main map's layout list, and **when the enemies come** (after the camera intro).
+- Tried and dropped: Snow Garden (it worked, the user doesn't like the map).
+- Next candidates: The Pit (flat, small, 11 spawn points), or any other of the game's 15 arena maps, one at a time.
 
-The game has 15 arena maps: Red Room, Wuguan, Corridor, Hangar, Stairs, Dancefloor, Parking, Pit, Exposition, Rain, Snow Garden,
-Rooftop, Server Room, Kitchen, Park (`Blueprints/Arena/Challenges/<H#_Name>/`).
-
-Plan:
-1. **Per-map build.** Turn `build.py` into a table with one entry per map (template challenge, layout, main map), so the same code
-   produces a Custom Level for any map. For each map: find a challenge that's a **real wave fight** (`BP_ArenaWaveObjective` +
-   Automatic waves, because names lie), then copy its layout, switch off placed fights, clone the spawners, and add the layout to that
-   map's main-map list.
-2. **Menu: 5 slots = 5 maps (recommended).** Use all 5 slots of the first Dragon card: "Custom Level: Dancefloor", "Custom Level:
-   Rain", and so on. The settings window controls all of them. More than 5 maps = take over another card (never the Red Room card).
-   - Rejected for now: one slot with a map dropdown in the window. It needs Lua to rewrite asset paths at runtime (risky, unproven in
-     this UE4SS build) and the pak must hold every map anyway.
-3. **Enemy types per map.** Each map's archetype bank only loads certain enemies. The window should show or limit the types each map
-   supports, and the Lua pool-cap table (`CL_BANK_ROWS`) becomes per map.
-Steps:
-- **4a:** generalize `build.py` into a per-map table + get ONE second map working end to end (suggested: **The Rain**; note its
-  wave spawners live in the main map, not the layout, so the method may need changes).
-- **4b:** add the other maps one at a time (5 slots on the first Dragon card; more = another card, never Red Room).
-- **4c:** polish: the window shows which map each slot is; the settings apply to all slots; per-map enemy-type limits.
-- **Done when:** at least 2 maps can be picked from the menu, each with the full customization, no opening fight, and endless or
-  fixed-count waves.
-
-### Phase 5: Bosses *(research first, may be infeasible)*
-- Since v1.3.0, the stronger enemies borrow the boss slots 7–11, so bosses and stronger enemies share those 5 slots. The mod's own
-  enemy table (CLAUDE.md section 12b) could hold boss characters too (untested).
-- Bosses are archetypes 7–11 but are likely scripted characters (phases, cutscenes, own levels).
-- Check the archetype banks, `AAISpawner` (`BPF_SetSpawningClass`, `m_SpawningClass`, `UAIPhaseScenario`), and whether boss assets load in other levels.
-- **Done when:** a clear yes/no with evidence. If yes, a `Bosses = { "Fajar" }` option.
+### ✅ Phase 5: Bosses. First version done (v1.4.0).
+"Bosses" tab in the settings window: how many of each boss (they all fight at once), full fight or one phase, and whether the regular
+enemies join in. Uses the game's own arena versions of the bosses (no cutscenes). Details: CLAUDE.md section 16.
+- Bosses and Adv / mini-boss enemies share 5 places: at most 5 special kinds at once (any number of each).
+- Still to test in game: see the status table.
 
 ### Phase 6: Real in-game UI and polish
 - **In-game UI the standard way:** a Blueprint widget mod (built in the Unreal Editor 4.26, packaged as a pak, loaded by BPModLoader).

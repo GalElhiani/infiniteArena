@@ -2,19 +2,19 @@
 
 Read [`README.md`](README.md) for the goal and roadmap. This file is the **verified technical state**:
 paths, how things work, what was tested, and what does NOT work (so nobody repeats it).
-Last updated: 2026-12-24. **Start with section 0** (the briefing); the numbered sections below are the detailed history.
+Last updated: 2026-12-25. **Start with section 0** (the briefing); the numbered sections below are the detailed history.
 
 ---
 
-## 0. Agent briefing (READ FIRST, updated 2026-12-24)
+## 0. Agent briefing (READ FIRST, updated 2026-12-25)
 
 ### The project in one paragraph
 The user is building a Sifu mod (Epic build 6770, Unreal Engine 4.26.2) whose goal is a **fully customizable "Custom Level"
 arena**: choose the map, enemy count (number or infinite), which enemy types (% mix or exact numbers, regular / Adv / mini-boss), how many fight at once, weapons, and more.
 It has two parts:
 - a **pak mod** (`Sifu\Content\Paks\~mods\CustomLevel_P.pak` + `.sig`) that adds the Custom Level challenge to the Arenas menu
-  (Dragon row, first card `Arena.Batch.16`, slot 1, on the Dancefloor map), built by `SifuMod\work\build.sh` / `build.py`;
-- a **UE4SS v4.0.0 Lua mod** (`ue4ss\Mods\InfiniteArena\Scripts\main.lua`, about 1,800 lines) that applies the settings live;
+  (Dragon row, first card `Arena.Batch.16`, slot 1; the map, club or The Rain, is chosen in the settings window), built by `SifuMod\work\build.sh` / `build.py`;
+- a **UE4SS v4.0.0 Lua mod** (`ue4ss\Mods\InfiniteArena\Scripts\main.lua`, about 1,900 lines) that applies the settings live;
 - plus an **external settings window** `Mods\InfiniteArena\tools\customlevel.ps1` (+ `customlevel.bat`; opens with F6 or when the
   Custom Level slot is highlighted) that writes `Mods\InfiniteArena\customlevel.lua`. **Since 2026-12-05 it ships INSIDE the mod
   folder** (repo: `mod\InfiniteArena\tools\`); main.lua finds it via `modDir`, so any install folder / OneDrive desktop works.
@@ -28,7 +28,10 @@ It has two parts:
 - **v1.2.0 (the user: "works perfectly")**: "Keep dead enemies" checkbox (section 14: impostor `ImpostorFadeTime` method).
 - **v1.2.1** (2026-12-05, first GitHub release; no local snapshot): settings window inside the mod folder, normal arenas left alone.
   The Linux window came after it (first release with it: v1.3.0).
-- **v1.3.1 (current release, 2026-12-24; Lua only, same pak as v1.3.0)**: the fight stays full. `clApply` wrote `m_iMinMaxInCombat` =
+- **v1.4.0 (current release, 2026-12-25; new pak)**: bosses ("Bosses" tab, section 16), map choice club / The Rain in the settings window
+  (section 17), boss health bar above the boss. The user: "it works". Not tested in game: one-phase bosses, several of one boss, "Join in",
+  Infinite with bosses, The Rain with regular enemies, pause-menu restart on The Rain with the later start (not reported).
+- **v1.3.1 (2026-12-24; Lua only, same pak as v1.3.0)**: the fight stays full. `clApply` wrote `m_iMinMaxInCombat` =
   (at once - 2 .. at once), and the game only sends new enemies once fewer than the MINIMUM are left, so 5 at once dropped to 3.
   Now minimum = maximum (the user confirmed it in game; the game's own waves use equal values too, e.g. 10..10).
 - **v1.3.0 (2026-12-19; GitHub tag + release with the pak)**: weapons per enemy type, exact-numbers mode, Adv + mini-boss
@@ -112,9 +115,9 @@ It has two parts:
 
 ### Where things are
 - Paths, tools, pak pipeline: sections 2 and 10. Custom Level settings/applier: section 11. Versions/spawners: section 12.
-- Stronger enemies (Adv / mini-boss): section 12b. Current state + next steps: section 13. Keep dead enemies: section 14. Scoring/medals research: section 15.
-- Roadmap (README): Phase 3c Randomizer (small) -> Phase 3d Scoring + medals (on hold) -> Phase 4 Choose the map (a whole
-  phase; first a second map, The Rain) -> Phase 5 Bosses -> Phase 6 real in-game UI.
+- Bosses: section 16. Maps: section 17. Stronger enemies (Adv / mini-boss): section 12b. Current state + next steps: section 13. Keep dead enemies: section 14. Scoring/medals research: section 15.
+- Roadmap (README): Phase 3c Randomizer (small) -> Phase 3d Scoring + medals (on hold) -> more maps for Phase 4
+  (first version done) -> Phase 6 real in-game UI.
 
 ---
 
@@ -625,12 +628,12 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
 - `LoadAsset` fails in this UE4SS build ("asset_registry was nullptr"): Adv / Miniboss scenarios must be loaded via the pak's bank.
 - Hotkeys: F10 belongs to the ConsoleEnabler mod (opens the console). The mod uses F6 (window), F7 and F8; the F5 spawn test is removed.
 
-## 13. Status 2026-12-24 and next steps (READ THIS FIRST)
-- **v1.3.1 = current** (GitHub tag + release with the pak; local snapshot `releases\v1.3.1\`). What's in it: section 0. The public repo is
+## 13. Status 2026-12-25 and next steps (READ THIS FIRST)
+- **v1.4.0 = current** (GitHub tag + release with the pak; local snapshot `releases\v1.4.0\`). What's in it: section 0. The public repo is
   https://github.com/GalElhiani/infiniteArena; a release = commit + tag + GitHub release with `CustomLevel_P.pak` attached (never the `.sig`).
 - Keep as is: 60 spawners + 0.75 s stagger, idle extras accepted.
-- **Not tested in game yet:** the open points at the top of section 12b.
-- **Next, the user picks:** Phase 3c Randomizer (small) or Phase 4 Choose the map (big).
+- **Not tested in game yet:** the open points in section 0 (v1.4.0) and at the top of section 12b.
+- **Next, the user picks:** Phase 3c Randomizer (small), more maps (section 17), or the in-game UI (big).
 - **On hold (the user): Phase 3d Scoring + medals** until there's a finished product (README + section 15). When it resumes: (1) ask which
   challenge shows the style score in the HUD and copy its setup; (2) get the medal/profile answers (README Phase 3d); (3) fix the
   overlay's purple shape before using it again.
@@ -638,8 +641,6 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
   switched off (`CL_KEEP_MODE = "impostor"`). Never switch it back on: it CAUSES the ghosts.
 - Leftover research code in main.lua (harmless; can be removed in a cleanup): the `[Engage]` and `[Corpses]` logs at load, the
   `keepbodies_trace.txt` writes (inside the switched-off loop), and the BPF_IsDown logging.
-- **Next big feature: README Phase 4 "Choose the map"** (renumbered 2026-11-28; randomizer = Phase 3c, bosses = 5, UI = 6) (plan written there). Recommended: per-map build table + the 5 slots of card
-  Arena.Batch.16 = 5 maps; prove it first with one second map (The Rain). Wait for the user's go and their choice of the second map.
 - Workflow notes: the pak can only be installed while Sifu is CLOSED. Run a background watcher that copies `work/out/CustomLevel_P.pak`
   + the .sig into `~mods` the moment the game closes (see the earlier sessions' command), and verify with `cmp`.
   Lua changes hot-reload; check UE4SS.log for "Loaded." and no "Error loading". Use the Edit tool for main.lua (never heredocs:
@@ -788,3 +789,76 @@ User request: enemy count (number or infinite), weapons on/off (random weapons),
 - **2026-11-28 end of session:** the user confirmed **the game's own timer shows** in Custom Level (`m_bUseChrono`). The style
   score is still 0. The user saw the overlay as a "purple" shape (the Magenta TransparencyKey background showing); it was closed
   (overlay_stop + Stop-Process). Medal/profile design discussed (README Phase 3d), with the user's answers pending.
+
+## 16. Bosses (Phase 5, 2026-12-24/25, ✅ released in v1.4.0; research first, then the build)
+- The user's goal: a boss mode (tab) in the settings window: pick any of the 5 bosses + how many of each (all at once, or e.g. 12 Yangs).
+- **Arena versions exist for all 5** (`Blueprints/AI/Bosses/<Boss>/BP_<Boss>_Arena` and `BP_<Boss>_Arena_NoPhase`; `Fengjie` = Jinfeng):
+  - `_Arena` + `<Boss>_Scenario_Arena` (`DB/AI/Archetypes/<Boss>/_Arena/`) = the 2-phase fight (Red Room 10).
+  - `_Arena_NoPhase` + `_Arena/Specific/RedRoom08/<Boss>_Scenario_Arena_RedRoom08` = one phase, for all 5. (Other one-phase scenarios:
+    Fajar `_Arena_P1` / Hangar08, Sean DanceFloor09 / Pit06, Kuroki SnowGarden06, Yang Rooftop07.)
+  - Every arena scenario has no level sequence (no cutscene); phase changes and deaths are sync-attack animations.
+  - There's also `BP_Sifu_Arena` + `Sifu_Scenario_Arena_Wuguan06` (2 phases): a possible 6th.
+- **The game itself puts bosses in one fight:** Red Room 8 = Kuroki + Fengjie, then Yang, then Sean + Fajar. Red Room 10 = one boss every 5th wave.
+- It always uses PLACED spawners (`BP_AISpawner_C` / `_Fajar_C` / `_Fengjie_C`) in a normal `BP_AiSituation_C`. No challenge has a boss in a wave
+  bucket (all 121 checked). So bosses from WAVE spawners = unproven, but that's how our Adv / mini-bosses work (own bank row + slot 7-11).
+- Row data (`FAICharacterSpawnParams`) as the game fills it: class, scenario (x3), and `m_CustomImpostorName` (dead body copy; Fajar has none):
+  `Impostor_BossH2_BP_Sean_Phase01_C_0`, `Impostor_BossH3_BP_Kuroki_Base_C_0`, `Impostor_BossH4_BP_Fengjie_Base_C_0`,
+  `Impostor_BossH5_BP_Yang_Base_C_0`. Red Room 8's Kuroki also has `m_carriedWeapon = BP_KurokiTriStaff_C`.
+- Watch out: Fengjie uses her own situation (`BP_AISituation_Fengjie_Arena`) that puts a `BP_FengjieWaypointContainer` from the level into her
+  AI (key `FengjieWaypoint`); from a wave spawner she won't get it (effect unknown). Yang has an `ArenaWaypoint` check.
+  Memory: pools are pre-created per bank row x pool cap, and "keep dead enemies" raises the cap to 40.
+- Limit: 5 slots (7-11), one per boss, SHARED with the Adv / mini-boss kinds.
+- Files: `work\survey\bosses\` (assets) + `bosses_json\`, summaries `boss_layouts.txt`, `b5.txt`.
+- Prior art: a Nexus mod (sifu/mods/264) has a hotkey that spawns bosses with their arena archetype (search summary only; the page refuses bots).
+- **Boss test build (2026-12-25; ✅ one full Yang WORKS in game: both phases, the arena ended when Yang was beaten):** the tier table has 10 more rows, `CL_<Boss>_Full` (2 phases) and `CL_<Boss>_Single`
+  (one phase), slot None until Lua gives them one. Settings in customlevel.lua: `BossMode`, `Bosses = {Fajar, Sean, Kuroki, Fengjie, Yang}`,
+  `BossStyle` ("full" / "single"), `BossJoin` (the user wants regular enemies to be able to join in). Bosses take slots first, tiers get what's left;
+  bosses all fight at once, on top of the regular "at once". Lua: `clAddBosses`. The windows have a "Bosses" tab for them (below).
+  - With bosses, "keep dead enemies" doesn't raise the pool cap to 40 (the cap counts per bank row).
+  - After a hot reload `[PoolCap] original` reads the already changed value (40 instead of 10): restart Sifu for a clean test.
+  - build.sh now stops if a file wasn't converted: UAssetGUI fails without an error code. The cause here: a name ending in `_0` must be in the
+    NameMap WITHOUT the `_0`.
+  - Undo: `work\CustomLevel_P.pak.bak_bosses`, `work\build.py.bak_bosses`, `main.lua.bak_bosses`; the user's own settings before the test:
+    `customlevel.lua.bak_bosstest` (written when the pak is installed).
+- **Health bar at the top of the screen (the user noticed) -> above the boss:** `DisplayStandardLifeGauge = True` in the boss's archetype data
+  (class `BP_BossArchetypeDB_C`; it also has `HideBossUI`). The plain `<Boss>_Scenario_Arena` set doesn't have it; every arena-specific set does.
+  So the `_Full` rows now use `_Arena/Specific/RedRoom10/<Boss>_Scenario_Arena_RedRoom10` (same 2 phases and health, plus `IsMinibossArchetype`
+  and small reaction tweaks). Built, not seen in game yet. Undo: `work\CustomLevel_P.pak.bak_topbar`.
+- `BPF_HasSpawnedAI()` stays false on wave spawn points, so the `[Tiers] sent out / alive now` log now goes by the spawn point's own scenario
+  (set when the wave gives it an enemy). It misses the same kind coming again from the same spawn point.
+- **"Bosses" tab (2026-12-25, both windows; checked with driven test copies, both write identical files; not used in game yet):** "BOSS MODE"
+  checkbox (choosing a boss ticks it), a number per boss (max 60 in total = the club's spawn points), Full fight / One phase, Infinite (the SAME setting
+  as on the Enemies tab), "Join in" = the regular enemies as set on the Enemies tab. Apply refuses more than 5 kinds (bosses + Adv + mini-boss)
+  and boss mode without a boss. On screen Fengjie = "Jinfeng".
+- Not tested in game yet: several bosses, one-phase bosses, "Join in", bosses with Infinite.
+- **All 5 full bosses at once, first run (2026-12-25 09:48):** the wave sent out all 5: Sean, Fajar and Yang at the entrance (12-15 s into the run),
+  Kuroki and Jinfeng at BackdoorB, about 34 m further away (15 and 17 s). The player died at about 31 s and saw only the first three, so Kuroki
+  and Jinfeng are NOT confirmed yet: test them alone.
+- **2026-12-25, the user: all 5 bosses together "works i think".** They find the club too cluttered for 1v5 bosses and want another map (Phase 4).
+  Map check from the files (wave spawn points, area they cover): Dancefloor 12, 52 x 35 m on 2 floors; Snow Garden CHAL04 11, 31 x 39 m, all in its
+  own layout like our Dancefloor one (has 1 placed opening fight to switch off); The Pit CHAL04 11, 14 x 15 m, flat, no placed fights, but the
+  spawn points are in the map's shared LD level; Rooftop CHAL03 4 + 8, 13 x 16 m, 1 placed fight; Wuguan CHAL01A only 3; Red Room CHAL09 11 + 14.
+  (The area of the spawn points isn't the size of the floor.)
+
+## 17. Choosing the map (Phase 4, 2026-12-25, ✅ released in v1.4.0; the user confirmed The Rain and the later enemy start)
+- **The user's design: ONE Custom Level slot (slot 1 of card Arena.Batch.16), the map is chosen in the settings window.** Slots 2-5 stay the game's own.
+  Snow Garden was built first (slot 2): it loaded, all 5 bosses came, but the user doesn't like the map -> removed (undo: `*.bak_snow`).
+- **How switching works (✅ proven in game with Snow Garden):** the menu's list `m_ArenaBatches[16].m_ChallengesList[1]` can be written from Lua while the game
+  runs, and the game then starts that challenge. The list exists twice: `Default__BP_ArenaSettings_C` and the live copy (FindAllOf `BP_ArenaSettings_C`);
+  we write both (which one counts isn't known). The menu kept showing the old NAME, so every map has the title "Custom Level".
+- Lua `clMap` (main.lua): setting `Map = "club"` / `"rain"`; writes only when no arena is loaded or loading (start of the session, or while a challenge is
+  focused in the Arenas menu); a change during a run waits until then. Never touches a slot that isn't ours.
+- Both windows: "MAP" list above the tabs. New map = an entry in build.py `MAPS`, build.sh's list, `CL_CHALLENGES` + `clMap.all`, and both windows' map list.
+- **build.py: `MAPS`, one entry per map.** Maps that aren't in the menu get loaded because the club's challenge class has a variable pointing at their
+  class (`m_CLMapRain`, same trick as `m_CLTierTable`). The club's map files came out identical to before.
+- **The Rain:** challenge `CustomLevel_Rain` from `TheRain_CHAL01_Wave` (its wave 2), layout copy of CHAL01, player start CHAL01.
+  - Its 18 wave spawn points are in the shared `Arena_TheRain_lD` level: `copy_spawners()` copies them into our layout (18 x 4 = 72), the shared level stays untouched.
+  - **Rain layouts start their placed fights from the level SCRIPT** (bSpawnAtBeginPlay isn't set).
+  - **When the enemies come (every map needs this):** a layout's waves wait until its script calls `BPF_SetRefillEnabled`. Its parameter is
+    `_bRequestImmediateRefill` = "send them right away", NOT on/off. First Rain build called it at BeginPlay -> the bosses came during the camera intro
+    (the user's report). Now: "player gets control" (`OnGiveInitialControlToPlayer`) -> wait `start_delay` (2 s, in build.py `MAPS`) -> waves on.
+    The club does it by itself: the player walks into a trigger box, 2 s later the waves start.
+  - Script edits = changing entry numbers / constants of the same size only (positions are byte offsets; compute them before jumping somewhere new).
+  - Enemies: the Snow Garden's bank (Mafia + Hipsters, all 6 types) + our tier table. CHAL01's few weapons / props on the ground stay.
+- Undo: `work\CustomLevel_P.pak.bak_start` + `work\build.py.bak_start` (The Rain, enemies too early), `work\CustomLevel_P.pak.bak_snow` (club + Snow Garden), `.bak_topbar` (club only), `work\build.py.bak_snow` / `.bak_onemap`, `work\build.sh.bak_snow` /
+  `.bak_onemap`, `main.lua.bak_mapswitch` / `.bak_onemap`.

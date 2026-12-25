@@ -28,8 +28,7 @@ Linux: see the notes at the end.
 
 ### Updating from an older version
 Close Sifu, then replace **both** the `mod\InfiniteArena` folder (your `customlevel.lua` settings file can stay) and `CustomLevel_P.pak`.
-From v1.3.0 to v1.3.1 the pak is unchanged: only the `mod\InfiniteArena` folder needs replacing.
-The Adv / mini-boss boxes (v1.3.0) don't work with an older pak. The `.sig` file stays the same.
+v1.4.0 has a new pak: bosses and The Rain don't work with an older one. The Adv / mini-boss boxes need at least the v1.3.0 pak. The `.sig` file stays the same.
 
 ### Check that it worked
 - After the game reaches the main menu, `Win64\ue4ss\UE4SS.log` contains the line `[InfiniteArena] Loaded.`
@@ -78,6 +77,12 @@ or `<library>/steamapps/common/Sifu` on an extra Steam library drive. No admin r
   traceback at every start. That's UE4SS's own built-in mod, not InfiniteArena, and it's harmless. To silence it, set
   `BPModLoaderMod : 0` in `Win64/ue4ss/Mods/mods.txt`.
 - If the game crashes at startup after installing UE4SS: set `GuiConsoleEnabled = 0` in `UE4SS-settings.ini`.
+
+**Map (v1.4.0):** choose the Club or The Rain in the MAP list at the top of the settings window and press Apply. The Custom Level slot then opens
+that map. If you change it during a fight, it switches once you're back in the Arenas menu.
+
+**Bosses (v1.4.0):** on the "Bosses" tab, set how many of each boss you want and press Apply. "Join in" adds the regular enemies from the
+"Enemies" tab. At most 5 special kinds (bosses + Adv + mini-boss) at once.
 
 **Stronger enemies (v1.3.0):** the Adv / Mini-boss boxes set how many of a type are stronger versions (not for the Servant, at most 5 stronger
 kinds at once). "Switch to exact numbers" changes the enemy mix from percentages to numbers.

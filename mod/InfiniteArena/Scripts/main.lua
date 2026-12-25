@@ -399,6 +399,7 @@ local adoptObjective  -- defined below
 
 -- An arena enemy went down.
 tryHook("/Script/Sifu.AIWaveRefillDirector:OnAIDownDetected", function(self, spawner)
+    if clLogKill then safe("kill log", function() clLogKill(spawner:get()) end) end
     state.kills = state.kills + 1
     vlog("Enemy down. Kills this arena: " .. state.kills)
     if clOnKill then safe("keep bodies kill hook", clOnKill) end   -- Keep dead enemies: catch the body at once
@@ -612,7 +613,7 @@ local function isTargetArena(obj)
 end
 
 local function makeFinalWaveEndless(obj)
-    if obj:GetFullName():find("CustomLevel_Wave", 1, true) then return end  -- Custom Level: managed by customlevel.lua
+    if obj:GetFullName():find("Challenges/Custom/CustomLevel_", 1, true) then return end  -- Custom Level: managed by customlevel.lua
     if not isTargetArena(obj) then return end  -- normal arena not chosen in config.lua: leave it alone
     local challenge = obj:GetOuter()
     if not challenge or not challenge:IsValid() then log("Endless wave: challenge not found."); return end
@@ -656,7 +657,7 @@ end
 adoptObjective = function(obj)
     if not cfg.Enabled or obj == nil or not obj:IsValid() then return end
     local addr = obj:GetAddress()
-    if obj:GetFullName():find("CustomLevel_Wave", 1, true) then
+    if obj:GetFullName():find("Challenges/Custom/CustomLevel_", 1, true) then
         -- Custom Level: don't raise the final wave (a fixed enemy count must be able to end the arena normally).
         if state.objAddr ~= addr then state.objAddr = addr; objective = obj; log("Custom Level arena: using the customlevel.lua settings.") end
         return
@@ -949,7 +950,12 @@ end)
 -- Before a run (= while no arena is loaded), write the settings into its class default object.
 -- The game reads wave data when the run starts, so changes apply to the NEXT run.
 ---------------------------------------------------------------------------
-local CL_PATH   = "/Game/Blueprints/Arena/Challenges/Custom/CustomLevel_Wave.Default__CustomLevel_Wave_C"
+-- one challenge per map (2026-12-25); every map gets the same settings. The first one must exist, the others only in newer paks.
+local CL_CHALLENGES = { "CustomLevel_Wave", "CustomLevel_Rain" }      -- club, the Rain
+local function clChallenge(name)
+    local o = StaticFindObject("/Game/Blueprints/Arena/Challenges/Custom/" .. name .. ".Default__" .. name .. "_C")
+    return (o and o:IsValid()) and o or nil
+end
 local CL_FILE   = modDir .. "/customlevel.lua"
 local CL_STATUS = modDir .. "/customlevel_status.txt"
 local CL_REQUEST = modDir .. "/open_window.request"   -- Linux: "show the settings window" (the window deletes it when seen)
@@ -979,6 +985,16 @@ end
 local CL_KEYS = {}      -- everything a plan can hold: the 6 types + their tiers
 for _, t in ipairs(CL_ORDER) do table.insert(CL_KEYS, t) end
 for _, t in ipairs(CL_TIERS) do table.insert(CL_KEYS, t) end
+-- bosses (Phase 5, 2026-12-25): "<Boss>_Full" (2 phases) / "<Boss>_Single" (1 phase) = row CL_<key> in the same table. Fengjie = Jinfeng.
+local CL_BOSSES = { "Fajar", "Sean", "Kuroki", "Fengjie", "Yang" }
+local CL_SLOT_KEYS = {} -- everything that borrows a boss slot (7-11), bosses first
+for _, b in ipairs(CL_BOSSES) do
+    table.insert(CL_SLOT_KEYS, b .. "_Full"); table.insert(CL_SLOT_KEYS, b .. "_Single")
+end
+for _, t in ipairs(CL_TIERS) do table.insert(CL_SLOT_KEYS, t) end
+local CL_ALL_KEYS = {}  -- the 6 types + everything in a boss slot
+for _, t in ipairs(CL_ORDER) do table.insert(CL_ALL_KEYS, t) end
+for _, t in ipairs(CL_SLOT_KEYS) do table.insert(CL_ALL_KEYS, t) end
 local CL_WEAPON_NUMBER = 50     -- total weapons in the pool (split by WeaponMix); the pak's default per weapon
 -- which type may carry which weapon. From the game's own data (2026-12-17): every enemy-type/weapon pair used in the
 -- 121 arena challenges' waves. Flashkick, BigGuy and Bodyguard never carry one; Firedisciples only the bo staff;
@@ -1009,12 +1025,62 @@ local function clWeaponNumbers(s)
     return nums, total > 0
 end
 local clLastText, clLastAddr, clPending = nil, nil, true
+
+-- The map (customlevel.lua: Map = "club" / "rain", 2026-12-25). The Arenas menu has ONE Custom Level slot; the mod points that slot at the
+-- chosen map's challenge. The list exists twice (the class default + the game's live copy): both are written. Only while no arena is
+-- loaded or loading: at the start of the session, or while a challenge is focused in the Arenas menu.
+local clMap = {
+    all = { club = { "CustomLevel_Wave", "the club" }, rain = { "CustomLevel_Rain", "The Rain" } },
+    want = nil, done = nil,         -- chosen in the settings / what the menu slot points at now
+    inMenu = false, ranArena = false, missing = false,
+}
+function clMap.point(class)
+    local objs, live = { StaticFindObject("/Game/Blueprints/Arena/BP_ArenaSettings.Default__BP_ArenaSettings_C") }, 0
+    for _, s in ipairs(FindAllOf("BP_ArenaSettings_C") or {}) do table.insert(objs, s) end
+    for _, s in ipairs(objs) do
+        if s and s:IsValid() then
+            local cards = s.m_ArenaBatches
+            for i = 1, cards:GetArrayNum() do
+                if cards[i].m_IdentifierTag.TagName:ToString() == "Arena.Batch.16" then
+                    local list = cards[i].m_ChallengesList
+                    -- never touch a slot that isn't ours (pak missing or changed)
+                    if list:GetArrayNum() >= 1 and list[1]:GetFullName():find("Challenges/Custom/CustomLevel_", 1, true) then
+                        list[1] = class
+                        if not s:GetFullName():find("Default__", 1, true) then live = live + 1 end
+                    end
+                end
+            end
+        end
+    end
+    return live > 0
+end
+function clMap.update()
+    if lastDirAddr then clMap.ranArena = true; clMap.inMenu = false; return end
+    if not clMap.want or clMap.want == clMap.done then return end
+    if clMap.ranArena and not clMap.inMenu then return end      -- maybe loading a run right now
+    local name = clMap.all[clMap.want][1]
+    local class = StaticFindObject("/Game/Blueprints/Arena/Challenges/Custom/" .. name .. "." .. name .. "_C")
+    clMap.missing = not (class and class:IsValid())
+    if clMap.missing then return end
+    if clMap.point(class) then
+        clMap.done = clMap.want
+        clPending = true                                        -- refresh the status line
+        log("Custom Level map: " .. clMap.all[clMap.want][2])
+    end
+end
+function clMap.text()
+    local t = "Map: " .. clMap.all[clMap.want][2]
+    if clMap.want == clMap.done then return t end
+    if clMap.missing then return t .. " WARNING: this map needs the new pak (restart Sifu)" end
+    return t .. " (once you're back in the Arenas menu)"
+end
 local clMatched, clUnknown = 0, nil     -- weapon-class check of the last apply
 local clArmedCount = 0                  -- weapon slots actually switched on in the last apply
 -- Global per-pool AI cap (GlobalAISettings.m_iArenaMaxAICharactersPerPool, 10 in the game). An arena pre-creates one pool of
 -- characters per enemy variant row of its archetype bank, so at most rows x cap enemies of a type can exist at once.
 -- Custom Level raises it as far as its settings need; any other challenge gets the original value back.
-local CL_BANK_ROWS = { Servant = 4, Grunt = 3, Flashkick = 2, BigGuy = 2, Bodyguard = 1, Firedisciple = 1 }  -- ArchetypeBank_TheDancefloor_CustomLevel
+-- the smallest number over the maps' banks (club 4/3/2/2/1/1, the Rain 2/2/1/2/1/1)
+local CL_BANK_ROWS = { Servant = 2, Grunt = 2, Flashkick = 1, BigGuy = 2, Bodyguard = 1, Firedisciple = 1 }
 local CL_POOL_LIMIT = 60          -- never above this (memory: every pool is filled when the arena loads)
 local CL_KEEP_BODIES_POOL = 40    -- per-pool cap while "keep dead enemies" is on
 local clKeepBodies = false        -- from customlevel.lua KeepBodies
@@ -1110,7 +1176,8 @@ local function clPlan(s)
         elseif not exact then mix[t] = mix[t] * 100 end
     end
     if not exact then total = total * 100 end
-    if total == 0 then mix.Servant = 1; total = 1 end
+    local empty = total == 0
+    if empty then mix.Servant = 1; total = 1 end
     local maxAt = math.max(1, math.floor(tonumber(s.MaxAtOnce) or 8))
     local infinite = s.Infinite ~= false
     local count = math.max(1, math.floor(tonumber(s.Count) or 50))
@@ -1124,7 +1191,7 @@ local function clPlan(s)
         plan[t] = { pct = p, max = (p > 0) and math.max(1, math.floor(p * maxAt + 0.5)) or 0, count = 0 }
         if exact and infinite then plan[t].max = mix[t] end
     end
-    plan.clipped = clipped
+    plan.clipped, plan.empty = clipped, empty
     if infinite then
         for _, t in ipairs(CL_KEYS) do plan[t].count = (plan[t].pct > 0) and -1 or 0 end
     elseif exact then
@@ -1151,6 +1218,25 @@ local function clPlan(s)
     return plan, maxAt, infinite, count, exact
 end
 
+-- Boss mode (2026-12-25): BossMode = true, Bosses = { <Boss> = number }, BossStyle = "full" / "single", BossJoin = true lets the regular
+-- enemies (all their own settings) join in. The bosses all fight at once, on top of the regular enemies' "at once". Infinite counts for
+-- both: beaten bosses are replaced; with a fixed count the bosses' numbers are their totals.
+local function clAddBosses(s, plan, maxAt, infinite)
+    for _, key in ipairs(CL_SLOT_KEYS) do plan[key] = plan[key] or { pct = 0, max = 0, count = 0 } end
+    if s.BossMode ~= true or type(s.Bosses) ~= "table" then return maxAt, 0 end
+    local style, sum = (s.BossStyle == "single") and "_Single" or "_Full", 0
+    for _, b in ipairs(CL_BOSSES) do
+        local n = math.max(0, math.floor(tonumber(s.Bosses[b]) or 0))
+        if n > 0 then plan[b .. style] = { pct = 0, max = n, count = infinite and -1 or n }; sum = sum + n end
+    end
+    if sum == 0 then return maxAt, 0 end            -- no boss chosen: a normal run
+    if s.BossJoin ~= true or plan.empty then
+        for _, t in ipairs(CL_KEYS) do plan[t].max, plan[t].count = 0, 0 end
+        maxAt = 0
+    end
+    return maxAt + sum, sum
+end
+
 -- Stronger variants (2026-12-19): "Adv" and "Mini" (mini-boss) tiers of every type except the Servant (the game has none for it).
 -- A wave counts enemies per slot (EAIArchetype) only, so each tier in use borrows one of the 5 boss slots 7-11 (= at most 5 tiers at
 -- once). The pak's table Bank_CustomLevel_Tiers has one row per tier (CL_<Type>_<Tier>); its m_eAIArchetype says which slot it fills.
@@ -1159,34 +1245,40 @@ end
 local CL_TIER_TABLE = "/Game/DB/Arena/ArchetypeBanks/TheDancefloor_Banks/Bank_CustomLevel_Tiers.Bank_CustomLevel_Tiers"
 local clSlotKey = {}         -- slot (7-11) -> plan key of the tier that uses it
 local clBigGuySlots = 0      -- mask bits of the slots used by BigGuy tiers
--- writes the slots into the tier table; returns false if the table isn't loaded (old pak)
+-- writes the slots into the tier table; returns false if the table or a row in use is missing (old pak)
 local function clWriteTierSlots()
     local t = StaticFindObject(CL_TIER_TABLE)
     if not (t and t:IsValid()) then return false end
     local want = {}
     for slot, key in pairs(clSlotKey) do want[key] = slot end
-    for _, key in ipairs(CL_TIERS) do
-        local r = t:FindRow("CL_" .. key)
+    local complete = true
+    for _, key in ipairs(CL_SLOT_KEYS) do
         local slot = want[key] or 0
-        if r and r.m_eAIArchetype ~= slot then r.m_eAIArchetype = slot end
+        local ok, r = pcall(function() return t:FindRow("CL_" .. key) end)
+        if ok and r then
+            if r.m_eAIArchetype ~= slot then r.m_eAIArchetype = slot end
+        elseif slot ~= 0 then complete = false end      -- a row the installed pak doesn't have (bosses need the 2026-12-25 pak)
     end
-    return true
+    return complete
 end
 
 local function clApply(s)
-    local cdo = StaticFindObject(CL_PATH)
-    if not cdo or not cdo:IsValid() then return false, "Custom Level not loaded yet (pak mod missing?)" end
+    if not clChallenge(CL_CHALLENGES[1]) then return false, "Custom Level not loaded yet (pak mod missing?)" end
+    clMap.want = (type(s.Map) == "string" and clMap.all[s.Map]) and s.Map or "club"
+    clMap.update()
     local plan, maxAt, infinite, count, exact = clPlan(s)
+    local bossCount
+    maxAt, bossCount = clAddBosses(s, plan, maxAt, infinite)
+    if bossCount > 0 then count = bossCount + ((s.BossJoin == true and not plan.empty) and count or 0) end     -- for the status line
     local wnums, anyWeapon = clWeaponNumbers(s)
     local weapons = (s.Weapons ~= false) and anyWeapon
-    local wave = cdo.m_RefillDescription.m_Waves[1]
     local parts = {}
     clMatched, clUnknown = 0, nil
     clArmedCount = 0
     -- give every tier in use a boss slot (7-11), and tell the pak's tier table
     clSlotKey, clBigGuySlots = {}, 0
     local slotNext, tierDropped = 7, {}
-    for _, key in ipairs(CL_TIERS) do
+    for _, key in ipairs(CL_SLOT_KEYS) do
         if plan[key].max > 0 then
             if slotNext <= 11 then
                 clSlotKey[slotNext] = key
@@ -1196,7 +1288,8 @@ local function clApply(s)
         end
     end
     local tiersOk = clWriteTierSlots()
-    wave.m_ArchetypesBuckets:ForEach(function(k, v)
+    local function writeBuckets(wave, first)        -- first = the map whose numbers go into the status line
+      wave.m_ArchetypesBuckets:ForEach(function(k, v)
         local slot = k:get()
         local key = CL_TYPES[slot] or clSlotKey[slot]       -- what this slot spawns
         local name = key and (CL_TIER_TYPE[key] or key)     -- its enemy type (weapon rules)
@@ -1219,49 +1312,55 @@ local function clApply(s)
                 end
                 wb[i].m_iWeaponNumber = n
             end
-            if pl.count ~= 0 then
+            if first and pl.count ~= 0 then
                 table.insert(parts, string.format("%s %s (max %d)", (key:gsub("_", " ")), pl.count == -1 and "inf" or tostring(pl.count), pl.max))
             end
         end
-    end)
+      end)
+    end
     -- per-pool cap needed so every type can reach its own "max at once"
     local need = clPoolOrig or 10
-    for _, t in ipairs(CL_KEYS) do
+    for _, t in ipairs(CL_ALL_KEYS) do
         local pl = plan[t]
         if pl.max > 0 then need = math.max(need, math.ceil(pl.max / (CL_BANK_ROWS[t] or 1))) end
     end
     clKeepBodies = (s.KeepBodies == true)
-    if clKeepBodies then need = math.max(need, CL_KEEP_BODIES_POOL) end   -- kept bodies never return to the pool
+    -- kept bodies never return to the pool. Not with bosses: the cap counts for every row of the bank, and bosses are heavy
+    -- (the bodies that stay are the impostor copies anyway, section 14 of CLAUDE.md).
+    if clKeepBodies and bossCount == 0 then need = math.max(need, CL_KEEP_BODIES_POOL) end
     need = math.min(need, CL_POOL_LIMIT)
     local cap = clSetPoolCap(need, "Custom Level settings")
     -- the game only sends new enemies once fewer than the minimum are left, so minimum = maximum keeps the fight full
     -- (2026-12-24: it was maxAt - 2, so 5 at once dropped to 3). Never more than the types' own maximums add up to.
     local sumMax = 0
-    for _, t in ipairs(CL_KEYS) do sumMax = sumMax + plan[t].max end
+    for _, t in ipairs(CL_ALL_KEYS) do sumMax = sumMax + plan[t].max end
     local lo = math.max(1, math.min(maxAt, sumMax))
-    wave.m_iMinMaxInCombat.LowerBound.Value = lo
-    wave.m_iMinMaxInCombat.UpperBound.Value = maxAt
-    -- the wave objective must end after wave 0 (a fixed count then ends the arena normally)
-    pcall(function()
-        local obj = StaticFindObject("/Game/Blueprints/Arena/Challenges/Custom/CustomLevel_Wave.Default__CustomLevel_Wave_C:BP_ArenaWaveObjective_C_0")
-        if obj and obj:IsValid() then
-            obj.m_iFinalWaveIndex = 0
-            -- scoring (Phase 3d): test the game's own HUD timer (the arena "chrono") in the Custom Level
-            local before = obj.m_bUseChrono
-            obj.m_bUseChrono = true
-            log("[Score] Custom Level objective: m_bUseChrono " .. tostring(before) .. " -> " .. tostring(obj.m_bUseChrono)
-                .. ", score type " .. tostring(obj.m_eScoreComparisonType))
+    for i, name in ipairs(CL_CHALLENGES) do
+        local cdo = clChallenge(name)
+        if cdo then
+            local wave = cdo.m_RefillDescription.m_Waves[1]
+            writeBuckets(wave, i == 1)
+            wave.m_iMinMaxInCombat.LowerBound.Value = lo
+            wave.m_iMinMaxInCombat.UpperBound.Value = maxAt
+            -- the wave objective must end after wave 0 (a fixed count then ends the arena normally)
+            pcall(function()
+                local obj = StaticFindObject("/Game/Blueprints/Arena/Challenges/Custom/" .. name .. ".Default__" .. name .. "_C:BP_ArenaWaveObjective_C_0")
+                if obj and obj:IsValid() then
+                    obj.m_iFinalWaveIndex = 0
+                    obj.m_bUseChrono = true         -- the game's own HUD timer (Phase 3d)
+                end
+            end)
         end
-    end)
+    end
     local wparts = {}
     if weapons then
         for _, w in ipairs(CL_WEAPON_ORDER) do if wnums[w] > 0 then table.insert(wparts, w .. " " .. wnums[w]) end end
     end
     local summary = string.format("%s, %d at once (%d-%d): %s. Weapons (only on enemies that use them in the game): %s",
-        (infinite and "INFINITE" or (count .. " enemies")) .. (exact and " (exact numbers)" or ""), maxAt, lo, maxAt, table.concat(parts, ", "),
+        (infinite and "INFINITE" or (count .. " enemies")) .. (exact and " (exact numbers)" or "") .. (bossCount > 0 and " BOSS MODE" or ""), maxAt, lo, maxAt, table.concat(parts, ", "),
         weapons and table.concat(wparts, ", ") or "OFF")
     summary = summary .. ". Pool cap " .. tostring(cap or "?") .. (clKeepBodies and ". Dead enemies STAY" or "")
-    if next(clSlotKey) and not tiersOk then summary = summary .. "  WARNING: Adv / mini-bosses need the new pak (restart Sifu)" end
+    if next(clSlotKey) and not tiersOk then summary = summary .. "  WARNING: Adv / mini-bosses / bosses need the new pak (restart Sifu)" end
     if #tierDropped > 0 then summary = summary .. "  WARNING: only 5 stronger kinds at once, left out: " .. table.concat(tierDropped, ", ") end
     if plan.clipped then summary = summary .. "  WARNING: " .. plan.clipped .. ": Adv % + mini-boss % is more than 100" end
     if clUnknown then summary = summary .. "  WARNING: unknown weapon class " .. clUnknown end
@@ -1269,7 +1368,7 @@ local function clApply(s)
     if weapons and clMatched > 0 and clArmedCount == 0 then
         summary = summary .. "  NOTE: no chosen enemy type can use the chosen weapons (bo staff = Firedisciples only, knife = Grunts only)"
     end
-    return true, summary
+    return true, clMap.text() .. ". " .. summary
 end
 
 LoopInGameThreadWithDelay(2000, function()
@@ -1289,8 +1388,11 @@ LoopInGameThreadWithDelay(2000, function()
             -- Custom Level still gets its settings + the game's timer (2026-12-05: a Linux tester had no timer because of this).
             local text = readFile(CL_FILE) or CL_DEFAULT_TEXT
             if text ~= clLastText then clLastText = text; clPending = true end
-            local cdo = StaticFindObject(CL_PATH)
-            local addr = (cdo and cdo:IsValid()) and cdo:GetAddress() or nil
+            local addr = nil        -- changes when a map's challenge (re)appears
+            for _, name in ipairs(CL_CHALLENGES) do
+                local cdo = clChallenge(name)
+                if cdo then addr = (addr or "") .. " " .. tostring(cdo:GetAddress()) end
+            end
             if addr and addr ~= clLastAddr then clLastAddr = addr; clPending = true end
             if not clPending then return end
             -- Safe at any time: the game copies wave data when a run starts, so an edit during a run
@@ -1377,18 +1479,20 @@ local clCustomRun = false          -- true = the last challenge focused in the A
 LoopInGameThreadWithDelay(1000, function()
     ExecuteInGameThread(function()
         safe("customlevel focus", function()
-            if lastDirAddr then clWasFocused = false; return end      -- only in the menus
+            if lastDirAddr then clWasFocused = false; clMap.update(); return end      -- only in the menus
             local focused, anyFocused = false, false
             for _, e in ipairs(FindAllOf("Bp_Arena_Challenge_Entry_C") or {}) do
                 if e:IsValid() and e.IsInFocus then
                     local c = e.Challenge
                     if c and c:IsValid() then
                         anyFocused = true
-                        if c:GetFullName():find("CustomLevel_Wave", 1, true) then focused = true end
+                        if c:GetFullName():find("Challenges/Custom/CustomLevel_", 1, true) then focused = true end
                         break
                     end
                 end
             end
+            clMap.inMenu = anyFocused
+            clMap.update()
             if anyFocused then
                 if clCustomRun and not focused and clPoolOrig then clSetPoolCap(clPoolOrig, "another challenge selected") end
                 if focused and not clCustomRun then clPending = true end       -- re-apply (raises the pool cap again)
@@ -1414,7 +1518,7 @@ local function clIsCustomRun()
         clRunCheckAddr = lastDirAddr; clRunIsCustom = false
         for _, d in ipairs(FindAllOf("AIWaveRefillDirector") or {}) do
             if d:IsValid() and d:GetAddress() == lastDirAddr then
-                clRunIsCustom = d:GetFullName():find("Arena_TheDanceFloor_CustomLevel", 1, true) ~= nil
+                clRunIsCustom = d:GetFullName():find("_CustomLevel", 1, true) ~= nil
             end
         end
         log("[KeepBodies] this arena is " .. (clRunIsCustom and "a Custom Level run" or "not a Custom Level run"))
@@ -1750,14 +1854,28 @@ end)
 -- Custom Level run close the slots of BigGuy tiers on the spawn points where the game doesn't allow BigGuys (mask bit 4 missing).
 -- No object is kept between ticks.
 do
-    local dir, lastScen = nil, {}
+    -- TEMPORARY log of every enemy type (remove once the stronger enemies are confirmed). Per spawn point address:
+    -- scen = scenario of the enemy it has out, down = that enemy was beaten. Only spawn points are read, never characters.
+    local dir, scen, down, lastAlive, counted = nil, {}, {}, "", false
+    local function scenName(sp)
+        local sc = sp.m_SpawnParams.m_PhaseScenarios
+        local n = (sc and sc:IsValid()) and sc:GetFName():ToString() or "unknown"
+        return (n:gsub("_Scenario_Arena", " "):gsub("_Scenario_", " "))
+    end
+    -- called by the kill hook with the spawn point the beaten enemy came from
+    clLogKill = function(sp)
+        if not (sp and sp:IsValid()) or not lastDirAddr or not clIsCustomRun() then return end
+        local a = sp:GetAddress()
+        log("[Tiers] beaten: " .. (scen[a] or scenName(sp)) .. " from " .. sp:GetFName():ToString())
+        if scen[a] then down[a] = true end
+    end
     LoopInGameThreadWithDelay(1000, function()
         safe("tier slots", function()
             if next(clSlotKey) then clWriteTierSlots() end
             if not lastDirAddr or not clIsCustomRun() then return end
             local newRun = dir ~= lastDirAddr
-            if newRun then dir, lastScen = lastDirAddr, {} end
-            local closed = 0
+            if newRun then dir, scen, down, lastAlive, counted = lastDirAddr, {}, {}, "", false end
+            local closed, alive, total = 0, {}, 0
             for _, sp in ipairs(FindAllOf("AIWaveSpawner") or {}) do
                 if sp:IsValid() and not sp:GetFullName():find("Default__", 1, true) then
                     if newRun and clBigGuySlots ~= 0 then
@@ -1766,17 +1884,27 @@ do
                             sp.m_iArchetypesMask = m & ~clBigGuySlots; closed = closed + 1
                         end
                     end
-                    -- TEMPORARY log: which tiers come out (remove once the feature is confirmed)
-                    local sc = sp.m_SpawnParams.m_PhaseScenarios
-                    local n = (sc and sc:IsValid()) and sc:GetFName():ToString() or "none"
                     local a = sp:GetAddress()
-                    if n ~= lastScen[a] then
-                        lastScen[a] = n
-                        if n:find("Adv", 1, true) or n:lower():find("miniboss", 1, true) then
+                    -- a wave spawn point gets its scenario when the wave gives it an enemy (BPF_HasSpawnedAI stays false on them,
+                    -- checked 2026-12-25). Misses one case: the same kind again from the same spawn point.
+                    local n = scenName(sp)
+                    if n ~= "unknown" then
+                        if not scen[a] or (down[a] and scen[a] ~= n) then
+                            scen[a], down[a] = n, nil
                             log("[Tiers] sent out: " .. n .. " from " .. sp:GetFName():ToString())
                         end
-                    end
+                        if not down[a] then alive[scen[a]] = (alive[scen[a]] or 0) + 1; total = total + 1 end
+                    else scen[a], down[a] = nil, nil end
                 end
+            end
+            local parts = {}
+            for n, c in pairs(alive) do table.insert(parts, c .. " " .. n) end
+            table.sort(parts)
+            local line = total .. " (" .. table.concat(parts, ", ") .. ")"
+            if line ~= lastAlive then lastAlive = line; log("[Tiers] alive now: " .. line) end
+            if total > 0 and not counted then       -- how many characters the arena prepared (memory); counts only, reads nothing from them
+                counted = true
+                log("[Tiers] characters prepared by the arena: " .. #(FindAllOf("CharacterHealthComponent") or {}))
             end
             if closed > 0 then log("[Tiers] BigGuy tiers kept off " .. closed .. " spawn points without BigGuys") end
         end)
